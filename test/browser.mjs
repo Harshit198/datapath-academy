@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {access} from 'node:fs/promises'
+import {createServer} from 'node:net'
+import {chromium} from 'playwright'
+
+const port = await new Promise(resolve => {
+  const probe = createServer().listen(0,'127.0.0.1',() => {
+    const {port} = probe.address()
+    probe.close(() => resolve(port))
+  })
+})
+const url = 'http://localhost:' + port
+const server = spawn(process.execPath,['serve.mjs'],{env:{...process.env,PORT:String(port)},stdio:'inherit'})
+const systemChromium = await access('/usr/bin/chromium').then(() => '/usr/bin/chromium',() => undefined)
+let browser
+try {
+  for (let attempts = 0; attempts < 40; attempts++) {
+    if (await fetch(url).then(res => res.ok,() => false)) break
+    await new Promise(resolve => setTimeout(resolve,50))
+  }
+  browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || systemChromium})
+  const desktop = await browser.newPage({viewport:{width:1280,height:900}})
+  const errors = []
+  desktop.on('pageerror',error => errors.push(error.message))
+  const button = name => desktop.getByRole('button',{name,exact:true})
+  const title = async text => desktop.getByRole('heading',{name:text,exact:true}).waitFor()
+  const nav = name => desktop.getByRole('navigation').getByRole('link',{name,exact:true})
+  await desktop.goto(url)
+  await title('What role are you aiming for?')
+  assert.equal(await button('Continue').isEnabled(),false)
+  for (const label of ['MIS Executive','Complete beginner','Prefer roles with minimal coding','30 minutes','Become job-ready']) {
+    await desktop.getByText(label,{exact:true}).click()
+    await button(label === 'Become job-ready' ? 'Build my learning path' : 'Continue').click()
+  }
+  await title('Welcome to DataPath')
+  await desktop.getByRole('link',{name:'Continue learning'}).click()
+  await title('Work with an Excel table')
+  await button('Bookmark').click()
+  await button('Mark complete').click()
+  await desktop.getByRole('link',{name:'Practice this lesson'}).click()
+  await desktop.getByText('Totals mixed into source rows',{exact:true}).click()
+  await button('Check answer').click()
+  assert.match(await desktop.locator('#answer').innerText(),/One transaction per row/)
+  await nav('Revision').click()
+  await title('Revision')
+  assert.ok(await desktop.getByText('Previous incorrect answer').isVisible())
+
+  await nav('Settings').click()
+  await desktop.getByLabel('Change role').selectOption('data-analyst')
+  await button('Save preferences').click()
+  assert.match(await desktop.locator('p[role=status]').first().innerText(),/New required skills/)
+  await desktop.getByText('Adjust path skills',{exact:true}).click()
+  await desktop.getByLabel('Path preference for Python',{exact:true}).selectOption('exclude')
+  await desktop.getByText('Customize with a Job Description',{exact:true}).click()
+  await desktop.getByLabel('Job description',{exact:true}).fill('Required: SQL and Tableau\nPreferred: DAX')
+  await button('Identify skills').click()
+  assert.ok(await desktop.getByText('Not currently covered',{exact:false}).first().isVisible())
+  await button('Apply reviewed skills').click()
+  assert.ok(await desktop.getByText('Job description preferences saved.').isVisible())
+  await desktop.getByText('Activity and data',{exact:true}).click()
+  const downloadPromise = desktop.waitForEvent('download')
+  await button('Export data').click()
+  const download = await downloadPromise
+  assert.equal(download.suggestedFilename(),'datapath-backup.json')
+  const backup = JSON.parse(await (await import('node:fs/promises')).readFile(await download.path(),'utf8'))
+  assert.equal(backup.preferences.role,'data-analyst')
+  assert.equal(backup.preferences.overrides.python,'exclude')
+  assert.deepEqual(backup.progress.completed,['excel'])
+  assert.deepEqual(backup.progress.bookmarks,['excel'])
+  assert.equal(backup.progress.attempts.excel.wrong,1)
+
+  const mobile = await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true})
+  mobile.on('pageerror',error => errors.push(error.message))
+  await mobile.goto(url)
+  await mobile.getByRole('button',{name:'Skip setup'}).click()
+  await mobile.getByRole('heading',{name:'Welcome to DataPath'}).waitFor()
+  assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth),360)
+  for (const name of ['My Learning','Practice','Interview Prep','Projects','Revision','Settings']) {
+    await mobile.getByRole('navigation').getByRole('link',{name,exact:true}).click()
+    await mobile.getByRole('heading',{name,exact:true}).waitFor()
+  }
+  await mobile.getByText('Activity and data',{exact:true}).click()
+  mobile.once('dialog',dialog => dialog.accept())
+  await mobile.locator('#import').setInputFiles(await download.path())
+  await mobile.getByText('Backup imported.').waitFor()
+  await mobile.reload()
+  const imported = await mobile.evaluate(() => JSON.parse(localStorage.getItem('datapath-academy')))
+  assert.equal(imported.preferences.role,'data-analyst')
+  assert.deepEqual(imported.progress,backup.progress)
+  assert.deepEqual(errors,[])
+  console.log('Desktop and mobile flows passed.')
+} finally {
+  await browser?.close()
+  server.kill()
+}

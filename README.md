@@ -1,0 +1,34 @@
+# DataPath Academy
+
+A browser-based learning application for analyst roles. The supplied GitHub repository had no commits or application files at kickoff, so this is the first implementation. There was no previous course catalog, storage implementation or learner data to audit.
+
+## Run locally
+
+Use Node.js 22 or newer.
+
+```sh
+npm ci
+npm run build
+npm run dev
+```
+
+Open http://localhost:3000. Run `npm test` for curriculum and storage checks and `npm run test:browser` for desktop and mobile flows. Browser tests use `CHROMIUM_PATH`, system Chromium if available, or Playwright Chromium from `npx playwright install chromium`.
+
+Netlify can build the static app with the checked-in `netlify.toml` configuration. Production output goes to `dist/`. The app uses hash routes, so direct lesson links work on static hosting. The build and app runtime require no third-party libraries or services. Playwright is a development dependency.
+
+## Architecture and coverage
+
+- `src/catalog.js` defines 11 career choices, the skill dictionary, six courses, 16 lessons and checks, eight interview questions and four guided projects. Stable IDs are shared across roles and activities. Role defaults are editable product configuration and vary from actual job requirements.
+- `src/core.js` assigns priorities, promotes prerequisites, orders eligible lessons, budgets sessions, calculates required-lesson completion and derives revision from actual answers. A seven-day interval applies after a correct answer. Incorrect latest answers become due immediately. Formulas, SQL, DAX and general-purpose programming have separate catalog entries.
+- `src/app.js` renders onboarding, path overview, the library, activities and settings. Career settings recalculate additions, removals and the next lesson without deleting activity. Placement uses an optional set of foundation questions and never grants completion.
+- Version 2 local storage uses the key `datapath-academy`. A defined version 1 import shape uses the same envelope and accepts `progress.completedLessons`. Both paths validate IDs and record types. This compatibility fixture represents a documented format, since no previous app existed. Import is a confirmed replace operation. Files remain on-device. Export before clearing browser storage or switching devices.
+- Job descriptions stay in memory. Saved preferences retain only the reviewed matches and corrections. Matching uses aliases and section cues. It can miss unlisted terms, negation, merged requirements and nuanced priorities. Unknown skills can be added during review and appear as “Not currently covered.”
+- Path progress measures completed required lessons for the active configuration. Individual course progress, recorded practice accuracy, interview self-assessment and overall activity are separate. Optional lessons do not lower required-path completion. Coverage and completion are not employability predictions.
+
+## Content limits
+
+The catalog is introductory. Excel, Power Query, SQL, Power BI and Python include walkthroughs and browser knowledge checks. The site does not execute queries or code or recreate Excel, Power BI Desktop or Power BI Service. Guided projects supply briefs, starter CSVs and completion tracking. The learner uses their own tools to produce the work and self-assesses completion.
+
+The initial projects cover daily sales reporting, e-commerce sales, a business requirements document and a Power BI sales dashboard. Further project work includes attendance, inventory and monthly performance reporting, customer retention, finance and dedicated DAX projects, plus requirements simulations and standalone user story projects. The full interview bank covers technical, practical, business, communication, HR and project discussion prompts. More role-specific questions, exercises and advanced modules are future content work.
+
+Software runs without sign-in or telemetry. Progress is browser-local, so separate profiles do not synchronize. Simultaneously editing progress in multiple tabs can cause the last save to win. Browser checks cover Chromium at desktop and mobile widths.

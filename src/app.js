@@ -1,0 +1,405 @@
+import {roles, levels, coding, times, goals, timeLabel, lessons, skills, courses, projects, interview} from './catalog.js'
+import {STORAGE, defaults, load, restore, preferences, pathFor, streak, today, parseJob, customJobSkill, isCovered, revisions} from './core.js'
+
+const root = document.querySelector('#app')
+let state = load(localStorage)
+let draft = {...defaults}
+let step = 0
+let selected = false
+let jobReview = []
+let jobText = ''
+let roleNotice = ''
+let jobNotice = ''
+let openSettings = new Set()
+let storageError = ''
+let answerMessage = ''
+let studyRoute = ''
+let expandedInterview = false
+
+const icons = {
+  logo:'M3 20h18M6 16v-4m6 4V8m6 8V4', home:'M3 10l9-7 9 7v10H3zM9 20v-7h6v7',
+  book:'M3 5h7l2 2 2-2h7v14h-7l-2 2-2-2H3zM12 7v14', practice:'M13 2L4 14h7l-1 8 10-12h-7z',
+  interview:'M4 4h16v13h-9l-5 4v-4H4zM8 9h8m-8 4h5', projects:'M3 7h18v13H3zM8 7V4h8v3M3 12h18',
+  review:'M3 12a9 9 0 1 1 2 6M3 5v7h7m2-5v5l3 2', settings:'M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2M6 18l2-2m8-8 2-2M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
+  target:'M12 3a9 9 0 1 0 9 9m-4-5a6 6 0 1 0 1 6m-6-1 8-8m-4 0h4v4',
+  arrow:'M4 12h15m-6-6 6 6-6 6', chevron:'M9 5l7 7-7 7', time:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m0 4v5l4 2',
+  flame:'M12 2c3 5 1 7 5 9 1-1 1-2 1-3 4 6 2 13-5 14-7 0-10-5-7-10 1 2 2 3 3 3-1-5 3-6 3-13z',
+  check:'M5 12l5 5 9-10', sign:'M4 18v-5m5 5V8m5 10V5m5 13v-8', users:'M4 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m-2-13a4 4 0 1 0-8 0 4 4 0 0 0 8 0m4 7a4 4 0 0 1 3 4v2',
+  screen:'M3 4h18v13H3zM8 21h8m-4-4v4M7 13v-2m5 2V8m5 5V7', code:'M8 6l-6 6 6 6m8-12 6 6-6 6m-2-15-4 18'
+}
+const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name] || icons.book}"/></svg>`
+const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
+const brand = `<div class="brand"><span class="brand-icon">${icon('logo',22)}</span><span>DataPath<small>ACADEMY</small></span></div>`
+const nav = {dashboard:['Overview','home'], learning:['My Learning','book'], practice:['Practice','practice'], interview:['Interview Prep','interview'], projects:['Projects','projects'], revision:['Revision','review'], settings:['Settings','settings']}
+const roleIcons = ['sign','screen','sign','screen','users','target','sign','screen','settings','screen','target']
+const onboarding = [
+  ['role','What role are you aiming for?','Choose a career goal to shape your curriculum.',Object.entries(roles).map(([id, data],i) => [id,data[0],roleIcons[i]])],
+  ['level','What’s your current skill level?','We’ll use this to order your lessons and suggest a placement check.',levels.map(v => [v,v,'sign'])],
+  ['coding','How do you feel about coding?','Excel formulas, SQL, DAX and programming are different skills. Avoiding programming can limit eligibility for some roles.',coding.map(v => [v,v,'code'])],
+  ['time','How much time can you study each day?','We’ll suggest a lesson sequence that fits your study time.',times.map(v => [v,timeLabel(v),'time'])],
+  ['goal','What would you like to achieve?','Choose the goal that matters most right now.',goals.map(v => [v,v,'target'])]
+]
+const action = (label, data, css = 'primary', extra = '') => `<button type="button" class="${css}" data-action="${data}" ${extra}>${label}</button>`
+const link = (label, route, css = 'primary') => `<a class="${css}" href="#${route}">${label}</a>`
+const empty = message => `<p class="empty">${message}</p>`
+const heading = (title, small = '') => `<header class="page-head"><h1>${title}</h1>${small ? `<p>${small}</p>` : ''}</header>`
+
+function wizard() {
+  const [field, title, description, options] = onboarding[step]
+  return `<div class="onboard"><header class="onboard-head">${brand}${action('Skip setup','skip','quiet')}</header>
+    <main id="main" class="onboard-main" tabindex="-1">
+      <div class="onboard-meta"><span>YOUR LEARNING PATH</span><span>Step ${step+1} of 5</span></div>
+      <div class="steps" role="progressbar" aria-label="Setup progress" aria-valuenow="${step+1}" aria-valuemin="1" aria-valuemax="5">${onboarding.map((_,i) => `<span class="${i <= step ? 'filled' : ''}"></span>`).join('')}</div>
+      ${heading(title,description)}
+      <fieldset class="options ${step === 0 ? 'role-options' : ''}"><legend class="sr-only">${title}</legend>
+        ${options.map(([id,label,symbol]) => `<label class="option"><input type="radio" name="onboarding" value="${html(id)}" ${selected && draft[field] === id ? 'checked' : ''}><span class="option-icon">${icon(symbol,19)}</span><span>${html(label)}</span><span class="radio-mark"></span></label>`).join('')}
+      </fieldset>
+      <footer class="wizard-footer">${step ? action('Back','back','quiet') : '<span></span>'}${action((step === 4 ? 'Build my learning path' : 'Continue') + icon('arrow',17),'next','primary',selected ? '' : 'disabled')}</footer>
+      ${storageError ? `<p role="alert">${html(storageError)}</p>` : ''}
+    </main></div>`
+}
+
+function dashboard(path, p) {
+  const next = path.next && lessons[path.next]
+  const percent = path.requiredLessons.length ? Math.round(100 * path.completed / path.requiredLessons.length) : 0
+  const modules = Object.entries(courses).map(([id,title]) => {
+    const entries = path.order.filter(key => lessons[key].course === id && path.practice.includes(key))
+    return [id,title,entries]
+  }).filter(([, ,ids]) => ids.length)
+  return `<div class="dashboard-head"><div>${heading('Welcome to DataPath')}${path.role === roles.unsure[0] ? '<p class="career">Exploring career options</p>' : `<p class="career">${icon('target',19)}<span>${html(path.role)}</span></p>`}</div>
+    <div class="streak">${icon('flame',21)} <strong>${streak(p.activity)}</strong> day streak</div></div>
+    <section class="overview-grid" aria-label="Learning overview">
+      <article class="resume"><div class="resume-content">
+        <div class="eyebrow">UP NEXT</div><h2>${next ? html(next.title) : 'You’re caught up'}</h2>
+        ${next ? `<p>${html(courses[next.course])} <span aria-hidden="true">·</span> ${next.minutes} min</p>
+        ${link('Continue learning '+icon('arrow',18),'lesson/'+path.next,'primary resume-button')}` : '<p>Explore more in My Learning.</p>'}
+      </div><div class="resume-decoration" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></article>
+      <article class="progress-card"><div class="progress-icon">${icon('sign',22)}</div><h2>Path progress</h2>
+        <strong class="percent">${percent}%</strong><progress max="100" value="${percent}" aria-label="Required path completion"></progress>
+        <p>${path.completed} of ${path.requiredLessons.length} required lessons complete</p>
+      </article>
+    </section>
+    <section><div class="section-heading"><h2>Your learning modules</h2></div>
+      <div class="module-grid">${modules.map(([id,title,ids]) => {
+        const done = ids.filter(key => p.completed.includes(key)).length
+        return `<a class="module card" href="#learning/${id}"><div class="module-top"><span class="module-icon ${id}">${icon(({spreadsheet:'sign',database:'code',bi:'screen',business:'users'})[id] || 'book')}</span>${icon('chevron',18)}</div>
+          <h3>${html(title)}</h3><p>${done} of ${ids.length} path lessons complete</p><progress max="${ids.length}" value="${done}" aria-label="${html(title)} path lessons completed"></progress></a>`
+      }).join('')}</div>
+    </section>`
+}
+
+function lessonRows(ids, path, p, route = 'lesson') {
+  return ids.map(id => {
+    const item = lessons[id]
+    return `<a class="list-row" href="#${route}/${id}"><span class="row-icon">${icon(p.completed.includes(id) && route === 'lesson' ? 'check' : route === 'practice' ? 'practice' : 'book',18)}</span>
+    <span class="row-main"><strong>${html(item.title)}</strong><small>${item.minutes} min · ${html(path.lessonPriority.get(id) || 'Library')}${p.bookmarks.includes(id) ? ' · Bookmarked' : ''}</small></span>${icon('chevron',18)}</a>`
+  }).join('')
+}
+
+function library(path, p, course) {
+  const catalogIds = Object.keys(lessons)
+  const byCourse = id => catalogIds.filter(key => lessons[key].course === id)
+  if (course && Object.hasOwn(courses,course)) return link('← All courses','learning','back-link') +
+    heading(courses[course]) + `<section class="list">${lessonRows(byCourse(course),path,p)}</section>`
+  return heading('My Learning','Follow your path or explore the complete course library.') +
+    `<section><h2>Next study session</h2><div class="list">${lessonRows(path.session,path,p) || empty('You’re caught up on required and recommended lessons.')}</div></section>
+    <section><h2>Course library</h2><div class="list">${Object.entries(courses).map(([id,title]) => `<a class="list-row" href="#learning/${id}"><span class="row-icon">${icon('book',18)}</span><span class="row-main"><strong>${html(title)}</strong><small>${byCourse(id).filter(key => p.completed.includes(key)).length} of ${byCourse(id).length} lessons complete</small></span>${icon('chevron',18)}</a>`).join('')}</div></section>
+    ${p.bookmarks.length ? `<section><h2>Bookmarks</h2><div class="list">${lessonRows(p.bookmarks,path,p)}</div></section>` : ''}`
+}
+
+function showLesson(id, path, p) {
+  const item = lessons[id]
+  const done = p.completed.includes(id)
+  const todo = item.prerequisites.filter(key => !p.completed.includes(key))
+  return `<div class="reading">${link('← My Learning','learning','back-link')}${heading(item.title, html(courses[item.course])+' · '+item.minutes+' min')}
+    ${todo.length ? `<div class="notice">Suggested prerequisites <div>${todo.map(key => link(html(lessons[key].title),'lesson/'+key,'text-link')).join(' · ')}</div></div>` : ''}
+    <article class="card lesson-content">${item.content.map(paragraph => `<p>${html(paragraph)}</p>`).join('')}</article>
+    <div class="actions">${done ? `<span class="done">${icon('check',18)} Completed</span>` : action('Mark complete','complete:'+id)}
+      ${link('Practice this lesson','practice/'+id,'secondary')}
+      ${action(p.bookmarks.includes(id) ? 'Remove bookmark' : 'Bookmark','bookmark:'+id,'quiet')}</div>
+    ${done && path.next ? link('Next path lesson '+icon('arrow',17),'lesson/'+path.next,'text-link') : ''}</div>`
+}
+
+function practice(path,p,id) {
+  if (id && lessons[id]) {
+    const item = lessons[id]
+    return `<div class="reading">${link('← Practice','practice','back-link')}${heading(item.title,'Practice exercise')}
+      <form class="card exercise" id="exercise" data-id="${id}">
+        <fieldset><legend>${html(item.question)}</legend>
+        ${item.choices.map((choice,i) => `<label class="option"><input required type="radio" name="answer" value="${i}"><span>${html(choice)}</span></label>`).join('')}
+        </fieldset><button class="primary" type="submit">Check answer</button>
+        <p id="answer" class="feedback" role="status">${answerMessage}</p>
+      </form></div>`
+  }
+  const total = Object.values(p.attempts).reduce((out,item) => [out[0]+item.right,out[1]+item.right+item.wrong],[0,0])
+  const placement = state.preferences.level !== levels[0]
+  return heading('Practice',`${total[0]} correct across ${total[1]} recorded attempts.`) +
+    `<section><h2>Recommended for your role</h2>${path.gaps.length ? `<p>Required topics without an exercise · ${path.gaps.map(key => html(skills[key].label)).join(', ')}.</p>` : ''}<div class="list">${lessonRows(path.practice,path,p,'practice') || empty('Explore exercises in the library.')}</div></section>
+    ${placement ? `<section><h2>Optional placement check</h2><p>Try these foundation questions to identify what to review. Placement leaves lesson completion to you.</p><div class="list">${lessonRows(path.practice.filter(key => lessons[key].prerequisites.length === 0).slice(0,4),path,p,'practice')}</div></section>` : ''}
+    <details class="card"><summary>Complete practice library</summary><div class="list">${lessonRows(Object.keys(lessons),path,p,'practice')}</div></details>`
+}
+
+function interviewPage(path,p,id) {
+  if (id && Object.hasOwn(interview,id)) {
+    const [group,question,model] = interview[id]
+    return `<div class="reading">${link('← Interview Prep','interview','back-link')}${heading(group)}
+      <article class="card lesson-content"><h2>${html(question)}</h2><p>Say or write your answer before revealing the model answer.</p>
+      ${expandedInterview ? `<p>${html(model)}</p><div class="actions">${action('Answered confidently','interview-right:'+id)}${action('Needs revision','interview-wrong:'+id,'secondary')}</div>` : action('Show model answer','interview-reveal')}
+      ${p.interviews[id] ? `<p role="status">Last result · ${p.interviews[id].correct ? 'Answered confidently' : 'Needs revision'}</p>` : ''}</article></div>`
+  }
+  const rows = ids => ids.map(key => `<a class="list-row" href="#interview/${key}"><span class="row-icon">${icon('interview',18)}</span><span class="row-main"><strong>${html(interview[key][1])}</strong><small>${html(interview[key][0])}${p.interviews[key] ? (p.interviews[key].correct ? ' · Confident' : ' · Needs revision') : ''}</small></span>${icon('chevron',18)}</a>`).join('')
+  return heading('Interview Prep', `${path.interviewIds.filter(key => p.interviews[key]?.correct).length} of ${path.interviewIds.length} recommended questions answered confidently.`) +
+    `<section><h2>Recommended questions</h2><div class="list">${rows(path.interviewIds)}</div></section>
+    <details class="card"><summary>Complete question bank</summary><div class="list">${rows(Object.keys(interview))}</div></details>`
+}
+
+function projectPage(path,p,id) {
+  if (id && Object.hasOwn(projects,id)) {
+    const item = projects[id]
+    return `<div class="reading">${link('← Projects','projects','back-link')}${heading(item.title,item.brief)}
+      <article class="card lesson-content"><h2>Project steps</h2><ol>${item.tasks.map(task => `<li>${html(task)}</li>`).join('')}</ol>
+      <h2>Starter data</h2><pre>${html(item.data)}</pre>${action('Download CSV','csv:'+id,'secondary')}
+      <h2>Related lessons</h2><div class="list">${lessonRows(item.lessons,path,p)}</div></article>
+      <div class="actions">${p.projects.includes(id) ? '<span class="done">Project complete</span>' : action('Mark project complete','project:'+id)}</div></div>`
+  }
+  const rows = ids => ids.map(key => `<a class="list-row" href="#projects/${key}"><span class="row-icon">${icon('projects',18)}</span><span class="row-main"><strong>${html(projects[key].title)}</strong><small>${p.projects.includes(key) ? 'Completed' : html(projects[key].brief)}</small></span>${icon('chevron',18)}</a>`).join('')
+  return heading('Projects','Build portfolio work with guided briefs and starter data.') +
+    `<section><h2>Recommended projects</h2><div class="list">${rows(path.recommendedProjects) || empty('Choose any project in the library.')}</div></section>
+    <details class="card"><summary>Complete project library</summary><div class="list">${rows(Object.keys(projects))}</div></details>`
+}
+
+function revisionPage(path,p) {
+  const rows = revisions(path,p).map(item => {
+    const title = item.type === 'interview' ? interview[item.id][1] : lessons[item.id].title
+    return `<a class="list-row" href="#${item.type}/${item.id}"><span class="row-icon">${icon('review',18)}</span><span class="row-main"><strong>${html(title)}</strong><small>${item.reason}</small></span>${icon('chevron',18)}</a>`
+  }).join('')
+  return heading('Revision','Incorrect answers appear immediately. Correct answers return for review after seven days.') + `<div class="list">${rows || empty('No reviews due. Practice or study to build a revision list.')}</div>`
+}
+
+function dropdown(name, entries, value, label = '') {
+  return `<select name="${name}" ${label ? 'aria-label="' + html(label) + '"' : ''}>${entries.map(([id,label]) => `<option value="${html(id)}" ${id === value ? 'selected' : ''}>${html(label)}</option>`).join('')}</select>`
+}
+function settings(path,p,pref) {
+  return heading('Settings','Manage your career goal, learning preferences and local data.') +
+    `<section class="card settings"><h2>Career goal</h2><form id="preferences" class="form-grid">
+      ${onboarding.map(([name, , , opts]) => `<label>${({role:'Change role',level:'Skill level',coding:'Coding preference',time:'Daily study time',goal:'Preparation goal'})[name]}${dropdown(name,opts,pref[name])}</label>`).join('')}
+      <button type="submit" class="primary">Save preferences</button></form>
+      <p role="status">${html(roleNotice)}</p></section>
+    <details class="card" ${studyRoute === 'settings/job' || openSettings.has('job') ? 'open' : ''}><summary>Customize with a Job Description</summary>
+      <p>Text is analyzed in this browser. Keyword matching can miss context and skills. Review and correct the results before applying them.</p>
+      <form id="parse"><label for="job-text">Job description</label><textarea id="job-text" name="text" rows="6" maxlength="30000">${html(jobText)}</textarea>
+      <button type="submit" class="secondary">Identify skills</button></form>
+      <ul class="job-list">${jobReview.map((item,i) => `<li><div><strong>${html(item.label)}</strong><small>${html(item.category)} · ${item.category === 'Experience requirements' ? 'Experience criterion' : isCovered(item) ? 'Covered' : 'Not currently covered'}</small></div>
+      <label><span class="sr-only">Priority for ${html(item.label)}</span>${dropdown('job-'+i,[['Mandatory','Mandatory'],['Preferred','Preferred']],item.priority,'Priority for '+item.label)}</label>
+      ${action('Remove','job-remove:'+i,'quiet',`aria-label="Remove ${html(item.label)}"`)}</li>`).join('')}</ul>
+      <form id="job-add" class="inline-form"><label>Missing or corrected skill<input name="skill" maxlength="160" required></label><button class="secondary" type="submit">Add skill</button></form>
+      <div class="actions">${action('Apply reviewed skills','job-apply')}</div><p role="status">${html(jobNotice)}</p>
+      ${path.gaps.length ? `<p>Required topics with no lesson yet · ${path.gaps.map(id => html(skills[id].label)).join(', ')}.</p>` : ''}
+    </details>
+    <details class="card" ${studyRoute === 'settings/skills' ? 'open' : ''}><summary>Adjust path skills</summary>
+      <p>Excluding a required skill can leave a preparation gap. Shared lessons can still appear for other skills or prerequisites.</p>
+      <ul class="skill-list">${Object.entries(skills).filter(([,s]) => s.lessonId).map(([id,item]) => `<li><span>${html(item.label)} <small>${path.flags[id]}</small></span><label><span class="sr-only">Path preference for ${html(item.label)}</span>${dropdown('skill-'+id,[['default','Role default'],['include','Include'],['exclude','Exclude']],pref.overrides[id] || 'default','Path preference for '+item.label)}</label></li>`).join('')}</ul>
+    </details>
+    <details class="card" ${studyRoute === 'settings/data' || openSettings.has('data') ? 'open' : ''}><summary>Activity and data</summary>
+      <p>${p.activity.length} active days · ${p.completed.length} lessons completed · ${p.projects.length} projects completed</p>
+      <p>Progress is saved in this browser. Export a backup to move it to another device. Import replaces this browser’s saved progress.</p>
+      <div class="actions">${action('Export data','export','secondary')}<label class="file-label">Import backup <input type="file" id="import" accept=".json,application/json"></label></div>
+    </details>`
+}
+
+function render(moveFocus = false) {
+  if (!state.preferences) {
+    root.innerHTML = wizard()
+  } else {
+    const [page,id] = studyRoute.split('/')
+    const pref = state.preferences
+    const p = state.progress
+    const path = pathFor(pref,p)
+    const pages = {
+      dashboard:() => dashboard(path,p), learning:() => library(path,p,id), practice:() => practice(path,p,Object.hasOwn(lessons,id) ? id : ''),
+      lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
+      interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), revision:() => revisionPage(path,p),
+      settings:() => settings(path,p,pref)
+    }
+    const active = page === 'lesson' ? 'learning' : Object.hasOwn(nav,page) ? page : 'dashboard'
+    root.innerHTML = `<div class="shell"><aside class="sidebar"><a class="brand-link" href="#dashboard">${brand}</a>
+      <nav aria-label="Main navigation">${Object.entries(nav).map(([key,[title,symbol]]) => `<a class="nav-link ${key === active ? 'active' : ''}" href="#${key}" ${key === active ? 'aria-current="page"' : ''}>${icon(symbol,19)}<span>${title}</span></a>`).join('')}</nav>
+      <div class="sidebar-footer"><span class="footer-icon">${icon('target',18)}</span><div><small>YOUR CAREER GOAL</small><strong>${html(path.role)}</strong></div></div>
+    </aside><main class="main" id="main" tabindex="-1">${storageError ? `<p class="notice" role="alert">${html(storageError)}</p>` : ''}${(Object.hasOwn(pages,page) ? pages[page] : pages.dashboard)()}</main></div>`
+  }
+  if (moveFocus) {
+    window.scrollTo(0,0)
+    document.querySelector('main')?.focus()
+  }
+}
+
+function route() {
+  studyRoute = location.hash.slice(1) || 'dashboard'
+  answerMessage = ''
+  expandedInterview = false
+  if (!studyRoute.startsWith('settings')) openSettings = new Set()
+  if (studyRoute === 'settings') jobReview = state.preferences?.job.map(item => ({...item})) || []
+  render(true)
+}
+function save(active = false) {
+  if (active && !state.progress.activity.includes(today())) state.progress.activity.push(today())
+  try {
+    localStorage.setItem(STORAGE,JSON.stringify(state))
+    storageError = ''
+  } catch {
+    storageError = 'Storage is unavailable. Export your progress before leaving this page.'
+  }
+}
+function download(filename, data, mimetype) {
+  const uri = URL.createObjectURL(new Blob([data],{type:mimetype}))
+  const a = document.createElement('a')
+  a.href = uri
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(uri),1000)
+}
+function go(routeName) {
+  if (location.hash === '#'+routeName) route()
+  else location.hash = routeName
+}
+
+root.addEventListener('click', event => {
+  const button = event.target.closest('button[data-action]')
+  if (!button) return
+  const [type,id] = button.dataset.action.split(':')
+  if (type === 'skip' || type === 'next' && step === onboarding.length - 1) {
+    state.preferences = preferences(type === 'skip' ? defaults : draft)
+    save()
+    go('dashboard')
+    return
+  }
+  if (type === 'back' || type === 'next') {
+    step += type === 'back' ? -1 : 1
+    selected = type === 'back' || Boolean(draft.answered?.[step])
+    render(true)
+    return
+  }
+  const p = state.progress
+  if (type === 'complete' && !p.completed.includes(id)) {p.completed.push(id); save(true)}
+  if (type === 'bookmark') {
+    p.bookmarks = p.bookmarks.includes(id) ? p.bookmarks.filter(key => key !== id) : [...p.bookmarks,id]
+    save()
+  }
+  if (type === 'project' && !p.projects.includes(id)) {p.projects.push(id); save(true)}
+  if (type === 'csv') {download(id+'.csv',projects[id].data,'text/csv'); return}
+  if (type === 'interview-reveal') expandedInterview = true
+  if (type === 'interview-right' || type === 'interview-wrong') {
+    const correct = type === 'interview-right'
+    p.interviews[id] = {correct,day:today(),incorrect:(p.interviews[id]?.incorrect || 0) + Number(!correct)}
+    save(true)
+  }
+  if (type === 'job-remove') {
+    openSettings.add('job')
+    jobReview.splice(Number(id),1)
+  }
+  if (type === 'job-apply') {
+    openSettings.add('job')
+    state.preferences.job = structuredClone(jobReview)
+    jobNotice = 'Job description preferences saved.'
+    save()
+  }
+  if (type === 'export') {download('datapath-backup.json',JSON.stringify(state,null,2),'application/json'); return}
+  render()
+  if (type === 'interview-reveal') root.querySelector('[data-action^="interview-right:"]')?.focus()
+  if (type === 'complete' || type === 'project' || type.startsWith('interview-')) root.querySelector('.done, [role="status"]')?.setAttribute('tabindex','-1')
+  if (type === 'complete' || type === 'project') root.querySelector('.done')?.focus()
+})
+
+root.addEventListener('change', async event => {
+  const input = event.target
+  if (input.name === 'onboarding') {
+    draft[onboarding[step][0]] = step === 3 ? Number(input.value) : input.value
+    ;(draft.answered ??= {})[step] = true
+    selected = true
+    root.querySelector('[data-action="next"]').disabled = false
+  }
+  if (input.name?.startsWith('job-')) {
+    jobReview[Number(input.name.slice(4))].priority = input.value
+  }
+  if (input.name?.startsWith('skill-')) {
+    const id = input.name.slice(6)
+    const current = pathFor(state.preferences,state.progress)
+    if (input.value === 'exclude' && current.flags[id] === 'Required' &&
+      !window.confirm('This skill is required for your path. Excluding it may leave a preparation gap. Exclude it anyway?')) {
+      input.value = state.preferences.overrides[id] || 'default'
+      return
+    }
+    if (input.value === 'default') delete state.preferences.overrides[id]
+    else state.preferences.overrides[id] = input.value
+    save()
+  }
+  if (input.id === 'import' && input.files[0]) {
+    openSettings.add('data')
+    try {
+      if (input.files[0].size > 2000000) throw new Error('Backup is too large.')
+      const imported = restore(await input.files[0].text())
+      if (!window.confirm('Replace this browser’s preferences and progress with this backup?')) {input.value = ''; return}
+      state = imported
+      jobReview = state.preferences?.job.map(item => ({...item})) || []
+      save()
+      roleNotice = 'Backup imported.'
+    } catch (error) {
+      storageError = error.message
+    }
+    render()
+  }
+})
+
+root.addEventListener('submit', event => {
+  event.preventDefault()
+  const form = event.target
+  const data = new FormData(form)
+  if (form.id === 'preferences') {
+    const previous = pathFor(state.preferences,state.progress)
+    for (const [field,value] of data) state.preferences[field] = field === 'time' ? Number(value) : value
+    const updated = pathFor(state.preferences,state.progress)
+    const additions = Object.keys(skills).filter(id => updated.flags[id] === 'Required' && previous.flags[id] !== 'Required')
+    const removed = Object.keys(skills).filter(id => previous.flags[id] === 'Required' && updated.flags[id] !== 'Required')
+    roleNotice = (previous.role !== updated.role ? previous.role + ' → ' + updated.role + '. ' : 'Preferences saved. ') +
+      (additions.length ? 'New required skills · ' + additions.map(id => skills[id].label).join(', ') + '. ' : '') +
+      (removed.length ? 'No longer required · ' + removed.map(id => skills[id].label).join(', ') + '. ' : '') +
+      (updated.next ? 'Next lesson · '+lessons[updated.next].title+'.' : 'You’re caught up on your path.')
+    save()
+  }
+  if (form.id === 'exercise') {
+    if (!data.has('answer')) return
+    const id = form.dataset.id
+    const correct = Number(data.get('answer')) === lessons[id].answer
+    const counts = state.progress.attempts[id] || {right:0,wrong:0}
+    state.progress.attempts[id] = {right:counts.right + Number(correct),wrong:counts.wrong + Number(!correct),lastCorrect:correct,day:today()}
+    answerMessage = correct ? 'Correct.' : 'The correct answer is '+html(lessons[id].choices[lessons[id].answer])+'.'
+    save(true)
+    document.querySelector('#answer').innerHTML = answerMessage
+    return
+  }
+  if (form.id === 'parse') {
+    openSettings.add('job')
+    jobText = data.get('text')
+    jobReview = parseJob(jobText)
+    jobNotice = jobReview.length ? jobReview.length + ' items found. Review them before applying.' : 'No dictionary matches. You can add a skill below.'
+  }
+  if (form.id === 'job-add') {
+    openSettings.add('job')
+    jobNotice = ''
+    const item = customJobSkill(data.get('skill'),'Preferred')
+    if (item && !jobReview.some(old => old.label.toLowerCase() === item.label.toLowerCase())) jobReview.push(item)
+  }
+  render()
+})
+root.addEventListener('input', event => {
+  if (event.target.id === 'job-text') jobText = event.target.value
+})
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#main') {
+    document.querySelector('main')?.focus()
+    return
+  }
+  route()
+})
+
+route()

@@ -1,0 +1,194 @@
+import {roles, levels, coding, times, goals, skills, lessons, projects, interview} from './catalog.js'
+
+export const STORAGE = 'datapath-academy'
+export const defaults = {role:'data-analyst', level:levels[0], coding:coding[3], time:30, goal:goals[1], overrides:{}, job:[]}
+export const newState = () => ({version:2, preferences:null, progress:{completed:[], bookmarks:[], projects:[], attempts:{}, interviews:{}, activity:[]}})
+const priorities = ['Required','Recommended','Optional','Not prioritized']
+const record = value => value && typeof value === 'object' && !Array.isArray(value)
+const known = (object, key) => typeof key === 'string' && Object.hasOwn(object,key)
+const list = (value, valid) => Array.isArray(value) ? [...new Set(value.filter(valid))] : []
+const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value)
+const counts = value => Number.isSafeInteger(value) && value >= 0
+
+export function preferences(input) {
+  if (!record(input)) return null
+  const choice = (choices, value, fallback) => choices.includes(value) ? value : fallback
+  return {
+    role:known(roles,input.role) ? input.role : defaults.role,
+    level:choice(levels,input.level,defaults.level), coding:choice(coding,input.coding,defaults.coding),
+    time:choice(times,input.time,defaults.time), goal:choice(goals,input.goal,defaults.goal),
+    overrides:Object.fromEntries(Object.entries(record(input.overrides) ? input.overrides : {}).filter(([id,value]) => known(skills,id) && ['include','exclude'].includes(value))),
+    job:normalizeJob(input.job)
+  }
+}
+
+export function restore(raw) {
+  const input = typeof raw === 'string' ? JSON.parse(raw) : raw
+  if (!record(input) || ![1,2].includes(input.version) || !record(input.progress)) throw new Error('Unsupported or invalid backup.')
+  const p = input.progress
+  const attempts = Object.fromEntries(Object.entries(record(p.attempts) ? p.attempts : {}).filter(([id,v]) =>
+    known(lessons,id) && record(v) && counts(v.right) && counts(v.wrong) && typeof v.lastCorrect === 'boolean' && date(v.day)
+  ).map(([id,v]) => [id,{right:v.right,wrong:v.wrong,lastCorrect:v.lastCorrect,day:v.day}]))
+  const interviews = Object.fromEntries(Object.entries(record(p.interviews) ? p.interviews : {}).filter(([id,v]) =>
+    known(interview,id) && record(v) && typeof v.correct === 'boolean' && date(v.day)
+  ).map(([id,v]) => [id,{correct:v.correct,day:v.day,incorrect:counts(v.incorrect) ? v.incorrect : Number(!v.correct)}]))
+  return {version:2,preferences:preferences(input.preferences),progress:{
+    completed:list(p.completed ?? (input.version === 1 ? p.completedLessons : undefined), id => known(lessons,id)),
+    bookmarks:list(p.bookmarks,id => known(lessons,id)), projects:list(p.projects,id => known(projects,id)),
+    attempts,interviews,activity:list(p.activity,date)
+  }}
+}
+export function load(storage) {
+  try {
+    const raw = storage.getItem(STORAGE)
+    return raw ? restore(raw) : newState()
+  } catch {
+    return newState()
+  }
+}
+export const today = (now = new Date()) => {
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+  return local.toISOString().slice(0,10)
+}
+export function dayOffset(day, count) {
+  const when = new Date(day + 'T12:00:00Z')
+  when.setUTCDate(when.getUTCDate() + count)
+  return when.toISOString().slice(0,10)
+}
+export function streak(days, day = today()) {
+  let total = 0
+  let current = days.includes(day) ? day : dayOffset(day,-1)
+  while (days.includes(current)) {
+    total++
+    current = dayOffset(current,-1)
+  }
+  return total
+}
+
+const split = value => value.split(' ').filter(Boolean)
+export function pathFor(pref, progress = newState().progress) {
+  const [role, required, recommended] = roles[pref.role]
+  const flags = Object.fromEntries(Object.keys(skills).map(id => [id,'Not prioritized']))
+  for (const id of split(required)) flags[id] = 'Required'
+  for (const id of split(recommended)) flags[id] = 'Recommended'
+  if (flags.python !== 'Required') {
+    flags.python = pref.role === 'data-analyst' && [coding[2],coding[3]].includes(pref.coding)
+      ? 'Recommended' : 'Optional'
+  }
+  for (const item of pref.job) {
+    if (!item.id) continue
+    const priority = item.priority === 'Mandatory' ? 'Required' : 'Recommended'
+    if (priorities.indexOf(priority) < priorities.indexOf(flags[item.id])) flags[item.id] = priority
+  }
+  const lessonPriority = new Map()
+  const add = (id, priority) => {
+    if (!id || (lessonPriority.has(id) && priorities.indexOf(lessonPriority.get(id)) <= priorities.indexOf(priority))) return
+    lessonPriority.set(id,priority)
+    for (const prerequisite of lessons[id].prerequisites) add(prerequisite,priority)
+  }
+  const projectRanks = Object.entries(projects).map(([id,value]) => ({
+    id, score:value.lessons.reduce((score,lesson) => score + Object.entries(skills).some(([key,s]) =>
+      s.lessonId === lesson && flags[key] === 'Required'),0)
+  })).filter(item => item.score).sort((a,b) => b.score - a.score)
+  const recommendedProjects = projectRanks.map(item => item.id)
+  for (const id of [...split(required),...split(recommended),...Object.keys(skills)]) {
+    if (pref.overrides[id] === 'exclude' || flags[id] === 'Not prioritized' && pref.overrides[id] !== 'include') continue
+    const priority = pref.overrides[id] === 'include' && flags[id] !== 'Required' ? 'Recommended' : flags[id]
+    add(skills[id].lessonId,priority)
+  }
+  const done = new Set(progress.completed)
+  const lessonsLeft = new Set(lessonPriority.keys())
+  const order = []
+  const score = id => {
+    const item = lessons[id]
+    const weakness = progress.attempts[id]?.lastCorrect === false
+    const interviewBoost = pref.goal === goals[2] && known(interview,id)
+    const projectBoost = pref.goal === goals[4] && projects[recommendedProjects[0]]?.lessons.includes(id)
+    const beginner = pref.level === levels[0]
+    return (3 - priorities.indexOf(lessonPriority.get(id))) * 100
+      + (weakness ? 25 : 0) + (interviewBoost || projectBoost ? 10 : 0)
+      + (beginner ? -item.prerequisites.length * 4 : item.prerequisites.length * 4)
+      + (item.minutes <= pref.time / (pref.time === 30 ? 2 : 1) ? 5 : 0)
+  }
+  while (lessonsLeft.size) {
+    const available = [...lessonsLeft].filter(id => lessons[id].prerequisites.every(key => !lessonsLeft.has(key)))
+    if (!available.length) throw new Error('Curriculum prerequisite cycle')
+    available.sort((a,b) => score(b) - score(a))
+    order.push(available[0])
+    lessonsLeft.delete(available[0])
+  }
+  const requiredLessons = order.filter(id => lessonPriority.get(id) === 'Required')
+  const next = order.find(id => ['Required','Recommended'].includes(lessonPriority.get(id)) && !done.has(id))
+  const recommendationSet = new Set(order.filter(id => ['Required','Recommended'].includes(lessonPriority.get(id))))
+  const practice = [...recommendationSet].sort((a,b) => score(b) - score(a))
+  const interviewIds = Object.keys(interview).filter(id => recommendationSet.has(id) || ['hr','interpretation','quality','requirements','reporting'].includes(id))
+  const focus = pref.time
+  let used = 0
+  const session = []
+  for (const id of order.filter(id => recommendationSet.has(id) && !done.has(id))) {
+    if (used + lessons[id].minutes > focus && session.length) break
+    used += lessons[id].minutes
+    session.push(id)
+  }
+  return {role,flags,lessonPriority,order,requiredLessons,next,practice,interviewIds,recommendedProjects,session,
+    completed:requiredLessons.filter(id => done.has(id)).length,
+    gaps:Object.keys(skills).filter(id => flags[id] === 'Required' && !skills[id].lessonId && id !== 'projects')}
+}
+
+const kinds = ['Mandatory','Preferred']
+const categories = ['Tools and technologies','Business knowledge','Experience requirements','Communication skills']
+function normalizeJob(input) {
+  if (!Array.isArray(input)) return []
+  return input.slice(0,100).filter(item => record(item) && typeof item.label === 'string' && item.label.trim()).map(item => {
+    const id = known(skills,item.id) ? item.id : null
+    return {id,label:id ? skills[id].label : item.label.trim().slice(0,160),
+      category:id ? skills[id].type : categories.includes(item.category) ? item.category : 'Business knowledge',
+      priority:kinds.includes(item.priority) ? item.priority : 'Preferred'}
+  })
+}
+const escapeRegex = part => part.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+export function parseJob(text) {
+  const matches = new Map()
+  let priority = 'Mandatory'
+  const add = entry => {
+    const key = entry.id || entry.label.toLowerCase()
+    if (!matches.has(key) || entry.priority === 'Mandatory') matches.set(key,entry)
+  }
+  for (const line of text.slice(0,30000).split(/\n|;|(?<=\.)\s+/)) {
+    const heading = line.trim()
+    if (/^(preferred|nice.to.have|desirable|bonus)/i.test(heading)) priority = 'Preferred'
+    if (/^(required|mandatory|minimum|must.have|responsibilities|qualifications)/i.test(heading)) priority = 'Mandatory'
+    const importance = /\b(preferred|nice.to.have|desirable|bonus)\b/i.test(line) ? 'Preferred'
+      : /\b(required|mandatory|must have)\b/i.test(line) ? 'Mandatory' : priority
+    const years = line.match(/\b\d+\s*(?:[-–]\s*\d+|\+)?\s*years?\b[^.;\n]*/i)
+    if (years) add({id:null,label:years[0],category:'Experience requirements',priority:importance})
+    for (const [id,skill] of Object.entries(skills)) {
+      if (!id || id === 'r' && !/\bR\b/.test(line)) continue
+      const names = [skill.label,...skill.aliases]
+      if (names.some(name => {
+        if (name === 'R') return /(?:^|[,/ (])R(?=$|[,/ )])/.test(line)
+        const match = new RegExp('(^|[^a-z0-9])' + escapeRegex(name) + '($|[^a-z0-9])','i').exec(line)
+        return match && !/\b(?:no|without)\s*$/.test(line.slice(0,match.index + match[1].length).toLowerCase())
+      })) add({id,label:skill.label,category:skill.type,priority:importance})
+    }
+  }
+  return normalizeJob([...matches.values()])
+}
+export function customJobSkill(label, priority) {
+  const match = Object.entries(skills).find(([,s]) => [s.label,...s.aliases].some(name => name.toLowerCase() === label.trim().toLowerCase()))
+  return normalizeJob([{id:match?.[0],label,priority}])[0]
+}
+export const isCovered = item => item.id && Boolean(skills[item.id].lessonId || item.id === 'projects')
+export function revisions(path, progress, day = today()) {
+  const items = []
+  for (const [id, attempt] of Object.entries(progress.attempts)) {
+    if (attempt.lastCorrect && dayOffset(attempt.day,7) > day) continue
+    items.push({id,type:'practice',reason:attempt.lastCorrect ? 'Scheduled review' : 'Previous incorrect answer',score:(attempt.lastCorrect ? 0 : 10) + Number(path.requiredLessons.includes(id)) * 5 + Math.min(attempt.wrong,4)})
+  }
+  for (const [id, item] of Object.entries(progress.interviews)) {
+    if (!item.correct || dayOffset(item.day,7) <= day) items.push({id,type:'interview',reason:item.correct ? 'Scheduled review' : 'Needs interview review',score:item.correct ? 0 : 10})
+  }
+  if (path.next) items.push({id:path.next,type:'lesson',reason:'Incomplete path lesson',score:1})
+  return items.sort((a,b) => b.score - a.score)
+}
