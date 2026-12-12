@@ -44,3 +44,5 @@ export function dailyQuestions(path, drills, day) {
   take(pool,10-chosen.size)
   return [...chosen]
 }
+
+export const dailyScore = session => session.ids.filter(id => session.answers[id] === questions[id].answer).length

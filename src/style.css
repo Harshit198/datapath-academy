@@ -166,3 +166,14 @@ pre {overflow:auto;padding:12px;background:#f2f3ec;border-radius:8px}
 .mastery-levels {display:grid;gap:7px;list-style:none;padding:0;margin:0 0 18px}
 .mastery-levels li {display:flex;justify-content:space-between;gap:12px;padding:10px 13px;border:1px solid var(--line);background:var(--card);border-radius:8px}
 .mastery-levels span {color:var(--muted)}
+
+.achievement-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:14px}
+.achievement {display:grid;align-content:start;gap:10px;padding:16px}
+.achievement-top,.achievement-progress {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.achievement-status {display:flex;align-items:center;gap:4px;color:var(--muted);font-size:.78rem;font-weight:650}
+.achievement-progress span {font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.achievement.earned {border-color:#8aa991;background:#f3f8ef}
+.achievement.earned .achievement-status {color:var(--green)}
+.achievement.earned .module-icon {background:#d5e9cd}
+.achievement p {font-size:.87rem;color:var(--muted)}
+.achievement .text-link {justify-self:start;font-size:.82rem}

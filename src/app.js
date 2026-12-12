@@ -1,5 +1,6 @@
+import {achievements} from './achievements.js'
 import {masteryTopics, masteryLevels, questions} from './questions.js'
-import {questionsAt, currentLevel, practiceTopics, dailyQuestions} from './mastery.js'
+import {questionsAt, currentLevel, practiceTopics, dailyQuestions, dailyScore} from './mastery.js'
 import {roles, levels, coding, times, goals, timeLabel, lessons, skills, courses, projects, interview} from './catalog.js'
 import {STORAGE, defaults, load, restore, preferences, pathFor, streak, today, parseJob, customJobSkill, isCovered, revisions} from './core.js'
 
@@ -20,6 +21,7 @@ let studyRoute = ''
 let expandedInterview = false
 
 const icons = {
+  trophy:'M8 4h8v7a4 4 0 0 1-8 0V4zM8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 3v5m-4 0h8',
   logo:'M3 20h18M6 16v-4m6 4V8m6 8V4', home:'M3 10l9-7 9 7v10H3zM9 20v-7h6v7',
   book:'M3 5h7l2 2 2-2h7v14h-7l-2 2-2-2H3zM12 7v14', practice:'M13 2L4 14h7l-1 8 10-12h-7z',
   interview:'M4 4h16v13h-9l-5 4v-4H4zM8 9h8m-8 4h5', projects:'M3 7h18v13H3zM8 7V4h8v3M3 12h18',
@@ -33,7 +35,7 @@ const icons = {
 const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name] || icons.book}"/></svg>`
 const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const brand = `<div class="brand"><span class="brand-icon">${icon('logo',22)}</span><span>DataPath<small>ACADEMY</small></span></div>`
-const nav = {dashboard:['Overview','home'], learning:['My Learning','book'], practice:['Practice','practice'], interview:['Interview Prep','interview'], projects:['Projects','projects'], revision:['Revision','review'], settings:['Settings','settings']}
+const nav = {dashboard:['Overview','home'], learning:['My Learning','book'], practice:['Practice','practice'], interview:['Interview Prep','interview'], projects:['Projects','projects'], revision:['Revision','review'], achievements:['Achievements','trophy'], settings:['Settings','settings']}
 const roleIcons = ['sign','screen','sign','screen','users','target','sign','screen','settings','screen','target']
 const onboarding = [
   ['role','What role are you aiming for?','Choose a career goal to shape your curriculum.',Object.entries(roles).map(([id, data],i) => [id,data[0],roleIcons[i]])],
@@ -151,10 +153,11 @@ function showDaily(path,p) {
   const session = dailySession(path,p)
   const id = session.ids.find(key => !Object.hasOwn(session.answers,key))
   const answered = Object.keys(session.answers).length
-  const score = session.ids.filter(key => session.answers[key] === questions[key].answer).length
+  const score = dailyScore(session)
   return `<div class="reading">${link('← Practice','practice','back-link')}${heading('Daily 10',answered+' of 10 answered')}
     ${drillResult('practice/daily') || (id ? drillForm(id,'daily',session.day) : `<article class="card lesson-content">
       <h2>Daily practice complete</h2><p>${score} of 10 correct. A new set is available tomorrow.</p>
+      ${score === 10 ? link('See your Perfect 10 achievement','achievements','text-link') : ''}
       ${session.ids.map(key => `<details><summary>${html(questions[key].prompt)}</summary>${drillExplanation(key,session.answers[key])}</details>`).join('')}
     </article>`)}</div>`
 }
@@ -232,6 +235,18 @@ function projectPage(path,p,id) {
     <details class="card"><summary>Complete project library</summary><div class="list">${rows(Object.keys(projects))}</div></details>`
 }
 
+function achievementPage(progress) {
+  const milestones = achievements(progress)
+  const earned = milestones.filter(item => item.earned).length
+  return heading('Achievements',earned+' of '+milestones.length+' unlocked') +
+    `<div class="achievement-grid">${milestones.map(item => `<article class="card achievement ${item.earned ? 'earned' : ''}">
+      <div class="achievement-top"><span class="module-icon">${icon(item.icon,22)}</span><span class="achievement-status">${item.earned ? icon('check',16)+' Unlocked' : 'Locked'}</span></div>
+      <h2>${html(item.title)}</h2><p>${html(item.description)}</p>
+      <div class="achievement-progress"><progress max="${item.target}" value="${item.value}" aria-label="${html(item.title)} progress"></progress><span>${item.value}/${item.target}</span></div>
+      ${item.earned ? '' : link('Work toward '+html(item.title),item.destination,'text-link')}
+    </article>`).join('')}</div>`
+}
+
 function revisionPage(path,p) {
   const rows = revisions(path,p).map(item => {
     const title = item.type === 'interview' ? interview[item.id][1] : lessons[item.id].title
@@ -282,7 +297,7 @@ function render(moveFocus = false) {
     const pages = {
       dashboard:() => dashboard(path,p), learning:() => library(path,p,id), practice:() => practice(path,p,id),
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
-      interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), revision:() => revisionPage(path,p),
+      interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
       settings:() => settings(path,p,pref)
     }
     const active = page === 'lesson' ? 'learning' : Object.hasOwn(nav,page) ? page : 'dashboard'
@@ -360,7 +375,7 @@ root.addEventListener('click', event => {
   if (type === 'interview-reveal') expandedInterview = true
   if (type === 'interview-right' || type === 'interview-wrong') {
     const correct = type === 'interview-right'
-    p.interviews[id] = {correct,day:today(),incorrect:(p.interviews[id]?.incorrect || 0) + Number(!correct)}
+    p.interviews[id] = {correct,day:today(),confidentEver:correct || Boolean(p.interviews[id]?.confidentEver),incorrect:(p.interviews[id]?.incorrect || 0) + Number(!correct)}
     save(true)
   }
   if (type === 'job-remove') {
@@ -452,6 +467,7 @@ root.addEventListener('submit', event => {
       }
       session.answers[id] = answer
       p.daily = session
+      if (Object.keys(session.answers).length === session.ids.length) p.bestDailyScore = Math.max(p.bestDailyScore,dailyScore(session))
     }
     const correct = answer === questions[id].answer
     const previous = p.drills[id] || {right:0,wrong:0}
