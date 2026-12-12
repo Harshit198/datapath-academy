@@ -1,3 +1,5 @@
+import {handsOn, salesRows, salesCsv, matchesLabResult} from './hands-on.js'
+import {difficultyLabels, practiceQuestion, updatePractice} from './adaptive-practice.js'
 import {setupSql, sqlLabs} from './sql-labs.js'
 import {material, lessonQuestions} from './lesson-material.js'
 import {attemptLimit, submitLessonAnswer} from './lesson-check.js'
@@ -20,6 +22,8 @@ let jobNotice = ''
 let openSettings = new Set()
 let storageError = ''
 let answerMessage = ''
+let practiceFeedback = null
+let labStop = null
 let drillFeedback = null
 let caseFeedback = null
 let studyRoute = ''
@@ -41,7 +45,7 @@ const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox
 const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const brand = `<div class="brand"><span class="brand-icon">${icon('logo',22)}</span><span>DataPath<small>ACADEMY</small></span></div>`
 const nav = {dashboard:['Home','home'], learning:['My Learning','book'], practice:['Practice','practice'], achievements:['Progress','trophy'], settings:['Settings','settings']}
-const navParent = {lesson:'learning', check:'learning', projects:'learning', cases:'practice', interview:'practice', revision:'practice'}
+const navParent = {lesson:'learning', check:'learning', projects:'learning', labs:'practice', cases:'practice', interview:'practice', revision:'practice'}
 const roleIcons = ['sign','screen','sign','screen','users','target','sign','screen','settings','screen','target']
 const onboarding = [
   ['role','What role are you aiming for?','Choose a career goal to shape your curriculum.',Object.entries(roles).map(([id, data],i) => [id,data[0],roleIcons[i]])],
@@ -164,8 +168,14 @@ function showLesson(id, path, p) {
   return `<div class="reading">${link('← '+html(courses[item.course]),'learning/'+item.course,'back-link')}${heading(item.title, html(courses[item.course])+' · '+item.minutes+' min')}
     ${todo.length ? `<div class="notice">Suggested prerequisites <div>${todo.map(key => link(html(lessons[key].title),'lesson/'+key,'text-link')).join(' · ')}</div></div>` : ''}
     ${review ? '<p class="notice">Review the sections and worked example below before taking a fresh topic check.</p>' : ''}
-    <article class="card lesson-content">${item.content.map((paragraph,i) => `<section class="lesson-section"><h2>${html(content.headings[i])}</h2><p>${html(paragraph)}</p></section>`).join('')}
+    <article class="card lesson-content">
       <section class="lesson-section"><h2>Worked example</h2><p>${html(content.worked)}</p></section>
+      <details><summary>Lesson guide</summary>
+        ${item.content.map((paragraph,i) => `<section class="lesson-section"><h3>${html(content.headings[i])}</h3><p>${html(paragraph)}</p></section>`).join('')}
+      </details>
+      ${Object.hasOwn(sqlLabs,id) ? link('Run SQL in the lab','labs/sql/'+(Object.keys(sqlLabs).indexOf(id)+1),'secondary')
+        : id === 'excel' || id === 'lookup' ? link('Open Excel lab','labs/excel/'+(id === 'lookup' ? 3 : 1),'secondary')
+        : item.course === 'programming' ? link('Run Python in the lab','labs/python/'+({python:1,pythonfilter:2,pythongroup:3,pythonrank:4,pythonvalidate:4})[id],'secondary') : ''}
     </article>
     ${sqlLab(id)}
     <section class="card lesson-content lesson-assessment"><h2>Topic check</h2>
@@ -252,18 +262,86 @@ function showMastery(topic,p) {
     ${feedback || (queue.length ? drillForm(queue[0],topic) : '<p class="notice">All mastery levels complete. Keep reviewing in Daily 10.</p>')}</div>`
 }
 
+function labPage(kind,index) {
+  if (!Object.hasOwn(handsOn,kind)) {
+    return heading('Hands-on Labs') + `<div class="module-grid">${Object.entries(handsOn).map(([id,lab]) =>
+      `<article class="module card"><h2>${lab.title}</h2><p>${lab.tasks.length} practical tasks</p>
+       ${link('Open '+lab.title+' lab','labs/'+id+'/1','secondary')}</article>`).join('')}</div>`
+  }
+  const {title,tasks} = handsOn[kind]
+  const task = tasks[index-1]
+  if (!task) return labPage()
+  const grid = kind === 'excel' ? `<div class="case-data" role="region" tabindex="0" aria-label="Excel cell data"><table>
+    <thead><tr><th scope="col">Row</th>${['A','B','C','D'].map(col => `<th scope="col">${col}</th>`).join('')}</tr></thead>
+    <tbody>${salesRows.map((row,i) => `<tr><th scope="row">${i+1}</th>${row.map(cell => `<td>${html(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''
+  const tools = kind === 'excel'
+    ? '<p>Use the Excel-compatible formula checker or open the workbook in Microsoft Excel.</p><a class="secondary" href="./src/assets/datapath-excel.xlsx" download>Download Excel workbook</a>'
+    : kind === 'python'
+      ? `<details class="card"><summary>View sales.csv</summary><pre>${html(salesCsv)}</pre></details>`
+      : '<details class="card"><summary>Dataset tables</summary><p><code>customers(customer_id, name, region)</code></p><p><code>orders(order_id, customer_id, order_date, status, amount)</code></p></details>'
+  return `<div class="reading">${link('← Hands-on Labs','labs','back-link')}${heading(title+' Lab','Task '+index+' of '+tasks.length)}
+    <section class="card lesson-content"><h2>${html(task.title)}</h2><p>${html(task.prompt)}</p>${grid}${tools}</section>
+    <form class="card exercise" id="lab-form" data-kind="${kind}" data-index="${index}">
+      <label for="lab-source">${kind === 'excel' ? 'Formula' : title+' editor'}</label>
+      <textarea id="lab-source" name="source" rows="${kind === 'excel' ? 2 : 8}" maxlength="10000" required spellcheck="false" autocapitalize="off">${html(task.starter)}</textarea>
+      <button class="primary" type="submit">Run and check</button>
+      <p id="lab-status" class="feedback" role="status"></p><pre id="lab-output" hidden></pre>
+    </form>
+    <details class="card"><summary>Show worked solution</summary><pre><code>${html(task.solution)}</code></pre></details>
+    <div class="actions">${index > 1 ? link('Previous task','labs/'+kind+'/'+(index-1),'secondary') : ''}
+    ${index < tasks.length ? link('Next task','labs/'+kind+'/'+(index+1),'secondary') : link('All labs','labs','secondary')}</div></div>`
+}
+
+function runLab(form,source) {
+  const {kind,index} = form.dataset
+  const task = handsOn[kind].tasks[Number(index)-1]
+  const status = form.querySelector('#lab-status')
+  const output = form.querySelector('#lab-output')
+  const button = form.querySelector('button')
+  const worker = new Worker(new URL('./lab-worker.js',import.meta.url),{type:'module'})
+  button.disabled = true
+  status.textContent = kind === 'python' ? 'Starting Python and running your code…' : 'Running…'
+  output.hidden = true
+  const finish = (message,text) => {
+    clearTimeout(timeout)
+    worker.terminate()
+    labStop = null
+    button.disabled = false
+    status.textContent = message
+    output.textContent = text || ''
+    output.hidden = !text
+  }
+  const timeout = setTimeout(() => finish('Run stopped. Check for a slow query or infinite loop.'),25000)
+  labStop = () => finish('')
+  worker.addEventListener('error',() => finish('The lab engine could not start. Reload and try again.'),{once:true})
+  worker.addEventListener('message',event => {
+    const {error,result} = event.data
+    if (error) {finish('Check your input and try again.',error); return}
+    const actual = kind === 'sql' ? result.rows : result
+    const text = kind === 'sql' ? [result.columns,...result.rows].map(row => row.join(' | ')).join('\n') : String(result)
+    const correct = matchesLabResult(kind,actual,task.expected)
+    if (correct) save(true)
+    finish(correct ? 'Result matches. Task passed.' : 'Result differs. Check the task requirements and try again.',text)
+  },{once:true})
+  worker.postMessage({kind,source})
+}
+
 function practice(path,p,id) {
   if (id === 'daily') return showDaily(path,p)
   if (id?.startsWith('mastery-') && Object.hasOwn(masteryTopics,id.slice(8))) return showMastery(id.slice(8),p)
   if (id && Object.hasOwn(lessons,id)) {
     const item = lessons[id]
-    return `<div class="reading">${link('← Practice','practice','back-link')}${heading(item.title,'Practice exercise')}
-      <form class="card exercise" id="exercise" data-id="${id}">
-        <fieldset><legend>${html(item.question)}</legend>
-        ${item.choices.map((choice,i) => `<label class="option"><input required type="radio" name="answer" value="${i}"><span>${html(choice)}</span></label>`).join('')}
+    const question = practiceQuestion(id,p.attempts[id],state.preferences.level)
+    const feedback = practiceFeedback
+    return `<div class="reading">${link('← Practice','practice','back-link')}${heading(item.title,'Adaptive practice')}
+      ${feedback ? `<article class="card lesson-content" id="answer" tabindex="-1">
+        <p>${html(feedback)}</p>${action('Next practice question','practice-next')}</article>`
+        : `<form class="card exercise" id="exercise" data-id="${id}" data-difficulty="${question.difficulty}">
+        <p class="practice-difficulty">${difficultyLabels[question.difficulty]}</p>
+        <fieldset><legend>${html(question.prompt)}</legend>
+        ${question.choices.map((choice,i) => `<label class="option"><input required type="radio" name="answer" value="${i}"><span>${html(choice)}</span></label>`).join('')}
         </fieldset><button class="primary" type="submit">Check answer</button>
-        <p id="answer" class="feedback" role="status">${answerMessage}</p>
-      </form></div>`
+      </form>`}</div>`
   }
   const total = Object.values(p.attempts).reduce((out,item) => [out[0]+item.right,out[1]+item.right+item.wrong],[0,0])
   for (const item of Object.values(p.drills)) {
@@ -276,7 +354,7 @@ function practice(path,p,id) {
     `<section class="card lesson-content"><h2>Daily 10</h2><p>Practice your current topic, revisit earlier material and review missed questions. ${dailyCount} of 10 answered today.</p>
     ${link(dailyCount === 10 ? 'Review today’s answers' : dailyCount ? 'Continue Daily 10' : 'Start Daily 10','practice/daily')}</section>
     <section><h2>Practice activities</h2><div class="actions">
-      ${link('Case Lab','cases','secondary')}${link('Interview Prep','interview','secondary')}${link('Revision','revision','secondary')}
+      ${link('Hands-on Labs','labs','secondary')}${link('Case Lab','cases','secondary')}${link('Interview Prep','interview','secondary')}${link('Revision','revision','secondary')}
     </div></section>
     <section><h2>Topic mastery</h2><div class="list">${practiceTopics(path).map(topic => {
       const level = currentLevel(topic,p.drills)
@@ -438,7 +516,7 @@ function render(moveFocus = false) {
   if (!state.preferences) {
     root.innerHTML = wizard()
   } else {
-    const [page,id] = studyRoute.split('/')
+    const [page,id,subroute] = studyRoute.split('/')
     const pref = state.preferences
     const p = state.progress
     const path = pathFor(pref,p)
@@ -446,7 +524,7 @@ function render(moveFocus = false) {
       dashboard:() => dashboard(path,p), learning:() => library(path,p,id), practice:() => practice(path,p,id),
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
       check:() => Object.hasOwn(lessons,id) ? showLessonCheck(id,p) : library(path,p),
-      interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
+      interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), labs:() => labPage(id,Number(subroute || 1)), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
       settings:() => settings(path,p,pref)
     }
     const active = Object.hasOwn(navParent,page) ? navParent[page] : Object.hasOwn(nav,page) ? page : 'dashboard'
@@ -462,6 +540,8 @@ function render(moveFocus = false) {
 }
 
 function route() {
+  labStop?.()
+  practiceFeedback = null
   studyRoute = location.hash.slice(1) || 'dashboard'
   answerMessage = ''
   drillFeedback = null
@@ -510,6 +590,11 @@ root.addEventListener('click', event => {
     return
   }
   const p = state.progress
+  if (type === 'practice-next') {
+    practiceFeedback = null
+    render(true)
+    return
+  }
   if (type === 'case-continue') {
     caseFeedback = null
     render()
@@ -683,15 +768,22 @@ root.addEventListener('submit', event => {
     root.querySelector('.lesson-content[role="status"]')?.focus()
     return
   }
+  if (form.id === 'lab-form') {
+    if (!labStop) runLab(form,data.get('source'))
+    return
+  }
   if (form.id === 'exercise') {
-    if (!data.has('answer')) return
+    if (!data.has('answer') || practiceFeedback) return
     const id = form.dataset.id
-    const correct = Number(data.get('answer')) === lessons[id].answer
-    const counts = state.progress.attempts[id] || {right:0,wrong:0}
-    state.progress.attempts[id] = {right:counts.right + Number(correct),wrong:counts.wrong + Number(!correct),lastCorrect:correct,day:today()}
-    answerMessage = correct ? 'Correct.' : 'The correct answer is '+html(lessons[id].choices[lessons[id].answer])+'.'
+    const p = state.progress
+    const question = practiceQuestion(id,p.attempts[id],state.preferences.level)
+    if (Number(form.dataset.difficulty) !== question.difficulty) return
+    const correct = Number(data.get('answer')) === question.answer
+    p.attempts[id] = updatePractice(p.attempts[id],question.difficulty,correct,today())
+    practiceFeedback = (correct ? 'Correct. ' : 'Correct answer: '+question.choices[question.answer]+'. ')+question.explanation
     save(true)
-    document.querySelector('#answer').innerHTML = answerMessage
+    render()
+    root.querySelector('#answer')?.focus()
     return
   }
   if (form.id === 'parse') {

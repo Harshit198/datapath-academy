@@ -1,9 +1,11 @@
+import {expandedTopics} from './course-expansion.js'
+
 export const roles = {
-  'data-analyst': ['Data Analyst','excel sql sqljoins sqlcte sqlwindow quality powerbi stats eda business projects','query visual comm python'],
-  'mis-executive': ['MIS Executive','excel advanced lookup pivots format validation query reporting kpi dashboard quality comm','sql powerbi'],
-  'mis-analyst': ['MIS Analyst','excel advanced lookup pivots format validation query reporting kpi dashboard quality comm','sql powerbi'],
+  'data-analyst': ['Data Analyst','excel sql sqljoins sqlcte sqlwindow sqlconditional quality powerbi stats eda funnels experiments business projects','query visual comm python'],
+  'mis-executive': ['MIS Executive','excel advanced lookup pivots format validation query reporting kpi dashboard quality comm excelcontrols','sql powerbi'],
+  'mis-analyst': ['MIS Analyst','excel advanced lookup pivots format validation query reporting kpi dashboard quality comm excelcontrols','sql powerbi'],
   'reporting-analyst': ['Reporting Analyst','advanced sql powerbi query dax automation dashboard kpi quality comm','reporting'],
-  'business-analyst': ['Business Analyst','excel requirements process stories documents stakeholders cases comm business','sql powerbi stats'],
+  'business-analyst': ['Business Analyst','excel requirements process stories documents stakeholders cases comm business processhandoff prioritization acceptance','sql powerbi stats'],
   'associate-analyst': ['Associate Analyst','excel sql interpretation math reporting reasoning comm cases','stats visual'],
   'junior-data-analyst': ['Junior Data Analyst','excel sql sqljoins quality stats eda reporting business','powerbi projects visual sqlcte sqlwindow'],
   'power-bi-analyst': ['Power BI Analyst','powerbi query modeling schema relationships dax sql dashboard rls kpi service','visual comm'],
@@ -107,7 +109,13 @@ export const lessons = {
   python:lesson('Summarize a CSV with Python','programming',24,['quality'],
     ['Use csv.DictReader when the first row contains field names. Open the file with newline="" and encoding="utf-8". With decimal.Decimal, parse currency amounts without binary floating-point rounding.',
      'Initialize a dictionary of region totals. For each row, validate region and amount, then add the amount to the matching total. Track rejected rows separately and reconcile the total against a known example. Run this exercise in a local Python environment.'],
-    'What does csv.DictReader use as keys by default?',['Column header values','Row numbers','The filename'],0)
+    'What does csv.DictReader use as keys by default?',['Column header values','Row numbers','The filename'],0),
+  ...Object.fromEntries(Object.entries(expandedTopics).map(([id,value]) => {
+    const {title,course,minutes,prerequisites,sections,check} = value
+    const [first] = check
+    return [id,lesson(title,course,minutes,prerequisites,sections.map(([,paragraph]) => paragraph),
+      first.prompt,first.choices,first.answer)]
+  }))
 }
 
 const skill = (label, lessonId, aliases = [], type = 'Business knowledge') => ({label, lessonId, aliases, type})
@@ -124,7 +132,11 @@ export const skills = {
   comm:skill('Business communication','interpretation',['communication','presentation skills','stakeholder communication'],'Communication skills'),
   sql:tool('SQL','sql',['structured query language']),
   sqljoins:tool('SQL joins','sqljoins',['left join','inner join']), sqlcte:tool('Common table expressions','sqlcte',['ctes','cte']),
-  sqlwindow:tool('Window functions','sqlwindow',['window function','row_number']), powerbi:tool('Power BI','modeling',['powerbi','power bi desktop']),
+  sqlwindow:tool('Window functions','sqlwindow',['window function','row_number']),
+  sqlconditional:tool('Conditional aggregation','sqlconditional'), excelcontrols:skill('Spreadsheet reconciliation','excelcontrols'),
+  funnels:skill('Funnel analysis','funnels'), experiments:skill('Experiment design','experiments',['a/b testing']),
+  processhandoff:skill('Process handoffs','processhandoff'), prioritization:skill('Requirements prioritization','prioritization'),
+  acceptance:skill('Acceptance testing','acceptance'), powerbi:tool('Power BI','modeling',['powerbi','power bi desktop']),
   stats:skill('Statistics','statistics',['statistical analysis']), eda:skill('Exploratory data analysis','statistics',['eda']),
   business:skill('Business problem-solving','cases',['problem solving','problem-solving']),
   projects:skill('Portfolio projects',null,['portfolio']),
