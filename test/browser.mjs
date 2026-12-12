@@ -288,6 +288,22 @@ try {
   await mobile.getByText('Deliver a portfolio-ready capstone',{exact:true}).click()
   await mobile.getByText('Day 50 · Deliver the recommendation and defend your work',{exact:true}).waitFor()
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth),360)
+  await desktop.goto(url+'/#practice/mixed')
+  await title('Mixed Practice')
+  const mixedForm = desktop.locator('#mixed-form')
+  await mixedForm.waitFor()
+  const oldPrompt = await mixedForm.locator('legend').innerText()
+  if (await mixedForm.getByRole('spinbutton').count()) {
+    await mixedForm.getByRole('spinbutton').fill('0')
+  } else {
+    await mixedForm.getByRole('radio').first().check()
+  }
+  await button('Check answer').click()
+  await button('Next practice question').click()
+  await desktop.getByText(/1 answered/).waitFor()
+  assert.notEqual(await mixedForm.locator('legend').innerText(),oldPrompt)
+  await desktop.reload()
+  await desktop.getByText(/1 answered/).waitFor()
   assert.deepEqual(errors,[])
   console.log('Desktop and mobile flows passed.')
 } finally {

@@ -82,7 +82,7 @@ test('optional lesson sessions fit the fixed hour without granting completion', 
 
 test('normalizes invalid fields and migrates version 1 completion data', () => {
   const restored = restore({version:1,preferences:{role:'__proto__',time:'no'},progress:{completedLessons:['excel','bogus','excel'],bookmarks:['excel'],projects:['sales']}})
-  assert.equal(restored.version,7)
+  assert.equal(restored.version,8)
   assert.equal(restored.preferences.role,defaults.role)
   assert.equal(Object.hasOwn(restored.preferences,'time'),false)
   assert.deepEqual(restored.progress.completed,['excel'])
@@ -292,4 +292,33 @@ test('the 50-day journey has ten complete phases and only unlocks in order', asy
   assert.equal(Object.hasOwn(migrated.preferences,'time'),false)
   assert.deepEqual(restore({version:7,progress:{journey:{1:notes,3:notes}}}).progress.journey,{1:notes})
   assert.equal(Object.keys(restore({version:7,progress:p}).progress.journey).length,50)
+})
+
+test('mixed practice streams new role-aware questions, revisits mistakes and adapts', async () => {
+  const {mixedQuestion,answerMixed} = await import('../src/mixed-practice.js')
+  const {updatePractice} = await import('../src/adaptive-practice.js')
+  const p = newState().progress
+  const path = pathFor(pref('mis-executive'),p)
+  const seen = new Set()
+  const generated = new Set()
+  for (let i=0;i<250;i++) {
+    const question = mixedQuestion(path,p,defaults.level)
+    assert.equal(question.key,i)
+    assert.ok(!p.mixed.recent.includes(question.topic))
+    assert.equal(answerMixed(question,String(question.choices ? question.answer : question.result)),true)
+    assert.equal(answerMixed(question,''),null)
+    if (!question.choices) generated.add(question.prompt)
+    seen.add(question.topic)
+    p.attempts[question.topic] = updatePractice(p.attempts[question.topic],question.difficulty,true,'2026-12-12')
+    p.mixed.count++
+    p.mixed.correct++
+    p.mixed.recent = [...p.mixed.recent,question.topic].slice(-6)
+  }
+  assert.ok(seen.size >= 15)
+  assert.ok(generated.size >= 70)
+  assert.deepEqual(restore({version:8,progress:p}).progress.mixed,p.mixed)
+  const review = newState().progress
+  review.mixed.count = 2
+  review.attempts.sql = {right:0,wrong:1,lastCorrect:false,day:'2026-12-12',difficulty:0}
+  assert.equal(mixedQuestion(path,review,defaults.level).topic,'sql')
 })
