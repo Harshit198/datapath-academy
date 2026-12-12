@@ -177,3 +177,12 @@ pre {overflow:auto;padding:12px;background:#f2f3ec;border-radius:8px}
 .achievement.earned .module-icon {background:#d5e9cd}
 .achievement p {font-size:.87rem;color:var(--muted)}
 .achievement .text-link {justify-self:start;font-size:.82rem}
+
+.achievement-final {display:flex;align-items:center;gap:16px;padding:18px;margin-bottom:16px;background:#f8f3e6;border-color:#ded1ac}
+.achievement-final-icon {flex:none;display:grid;place-items:center;width:54px;height:54px;border-radius:12px;background:#ebe1c8;color:#654b18}
+.achievement-final-main {flex:1;min-width:0}
+.achievement-final .achievement-top {flex-wrap:wrap;gap:5px 12px}
+.achievement-final p {margin:5px 0 8px;color:var(--muted);font-size:.88rem}
+.achievement-final.earned {background:#fbefd1;border-color:#a47b32}
+.achievement-final.earned .achievement-final-icon {background:#ead297}
+.achievement-final.earned .achievement-status {color:#654b18}
