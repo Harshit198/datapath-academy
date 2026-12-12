@@ -186,3 +186,18 @@ pre {overflow:auto;padding:12px;background:#f2f3ec;border-radius:8px}
 .achievement-final.earned {background:#fbefd1;border-color:#a47b32}
 .achievement-final.earned .achievement-final-icon {background:#ead297}
 .achievement-final.earned .achievement-status {color:#654b18}
+
+.grandmaster-progress {display:grid;gap:7px}
+.grandmaster-progress > span {font-size:.8rem;color:var(--muted)}
+.grandmaster-progress strong {color:#654b18}
+.grandmaster-steps {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);max-width:430px;gap:4px;list-style:none;margin:0;padding:0}
+.grandmaster-steps li {display:grid;place-items:center;min-height:25px;border:1px solid #d0c5a9;border-radius:5px;background:#fffaf0;color:#675e4e}
+.grandmaster-steps li.earned {border-color:#796129;background:#796129;color:white}
+.grandmaster-next {margin-top:9px;font-size:.82rem}
+@media (max-width:660px) {
+  .achievement-final {align-items:flex-start;gap:10px;padding:13px}
+  .achievement-final-icon {width:36px;height:36px}
+  .achievement-final-icon svg {width:22px;height:22px}
+  .grandmaster-steps {gap:3px}
+  .grandmaster-steps svg {width:12px;height:12px}
+}
