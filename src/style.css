@@ -215,3 +215,12 @@ pre {overflow:auto;padding:12px;background:#f2f3ec;border-radius:8px}
 .case-work {margin:16px 0}
 .case-work form h2 {margin-bottom:13px}
 .case-work input[type=number] {width:min(100%,180px)}
+
+.course-contents {display:grid;gap:12px;padding:0;list-style:none}
+.course-contents ul {padding-left:20px}
+.course-contents p,.check-attempts {color:var(--muted);font-size:.88rem}
+.lesson-section {margin:0}
+.lesson-section + .lesson-section {padding-top:15px;border-top:1px solid var(--line)}
+.lesson-assessment {margin-top:14px}
+#lesson-check h2 {margin-bottom:5px}
+#lesson-check .check-attempts {margin-bottom:14px}

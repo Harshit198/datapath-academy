@@ -1,3 +1,5 @@
+import {material, lessonQuestions} from './lesson-material.js'
+import {attemptLimit, submitLessonAnswer} from './lesson-check.js'
 import {analystCases, caseAnswer} from './cases.js'
 import {achievements} from './achievements.js'
 import {masteryTopics, masteryLevels, questions} from './questions.js'
@@ -107,7 +109,13 @@ function library(path, p, course) {
   const catalogIds = Object.keys(lessons)
   const byCourse = id => catalogIds.filter(key => lessons[key].course === id)
   if (course && Object.hasOwn(courses,course)) return link('← All courses','learning','back-link') +
-    heading(courses[course]) + `<section class="list">${lessonRows(byCourse(course),path,p)}</section>`
+    heading(courses[course],byCourse(course).filter(id => p.completed.includes(id)).length+' of '+byCourse(course).length+' topics complete') +
+    `<section><h2>Course contents</h2><ol class="course-contents">${byCourse(course).map(id => `<li class="card lesson-content">
+      <h3>${link(html(lessons[id].title),'lesson/'+id,'text-link')}</h3>
+      <ul>${material[id].headings.map(title => `<li>${html(title)}</li>`).join('')}</ul>
+      <p>${p.completed.includes(id) ? 'Completed' : p.lessonChecks[id]?.misses === attemptLimit ? 'Review required' : '3-question topic check'}</p>
+      ${link('Practice exercise','practice/'+id,'secondary')}
+    </li>`).join('')}</ol></section>`
   return heading('My Learning','Follow your path or explore the complete course library.') +
     `<section><h2>Next study session</h2><div class="list">${lessonRows(path.session,path,p) || empty('You’re caught up on required and recommended lessons.')}</div></section>
     <section><h2>Course library</h2><div class="list">${Object.entries(courses).map(([id,title]) => `<a class="list-row" href="#learning/${id}"><span class="row-icon">${icon('book',18)}</span><span class="row-main"><strong>${html(title)}</strong><small>${byCourse(id).filter(key => p.completed.includes(key)).length} of ${byCourse(id).length} lessons complete</small></span>${icon('chevron',18)}</a>`).join('')}</div></section>
@@ -118,13 +126,48 @@ function showLesson(id, path, p) {
   const item = lessons[id]
   const done = p.completed.includes(id)
   const todo = item.prerequisites.filter(key => !p.completed.includes(key))
-  return `<div class="reading">${link('← My Learning','learning','back-link')}${heading(item.title, html(courses[item.course])+' · '+item.minutes+' min')}
+  const check = p.lessonChecks[id]
+  const review = check?.misses === attemptLimit
+  const content = material[id]
+  return `<div class="reading">${link('← '+html(courses[item.course]),'learning/'+item.course,'back-link')}${heading(item.title, html(courses[item.course])+' · '+item.minutes+' min')}
     ${todo.length ? `<div class="notice">Suggested prerequisites <div>${todo.map(key => link(html(lessons[key].title),'lesson/'+key,'text-link')).join(' · ')}</div></div>` : ''}
-    <article class="card lesson-content">${item.content.map(paragraph => `<p>${html(paragraph)}</p>`).join('')}</article>
-    <div class="actions">${done ? `<span class="done">${icon('check',18)} Completed</span>` : action('Mark complete','complete:'+id)}
+    ${review ? '<p class="notice">Review the sections and worked example below before taking a fresh topic check.</p>' : ''}
+    <article class="card lesson-content">${item.content.map((paragraph,i) => `<section class="lesson-section"><h2>${html(content.headings[i])}</h2><p>${html(paragraph)}</p></section>`).join('')}
+      <section class="lesson-section"><h2>Worked example</h2><p>${html(content.worked)}</p></section>
+    </article>
+    <section class="card lesson-content lesson-assessment"><h2>Topic check</h2>
+      <p>${done ? 'This topic is complete.' : 'Answer all three questions correctly to complete the topic. Two misses on one question send you back to review.'}</p>
+      <div class="actions">${done ? `<span class="done">${icon('check',18)} Completed</span>` : action(review ? 'Retake topic check' : check ? 'Resume topic check' : 'Start topic check','start-check:'+id)}
       ${link('Practice this lesson','practice/'+id,'secondary')}
       ${action(p.bookmarks.includes(id) ? 'Remove bookmark' : 'Bookmark','bookmark:'+id,'quiet')}</div>
+    </section>
     ${done && path.next ? link('Next path lesson '+icon('arrow',17),'lesson/'+path.next,'text-link') : ''}</div>`
+}
+
+function showLessonCheck(id,p) {
+  const item = lessons[id]
+  const check = p.lessonChecks[id]
+  const questions = lessonQuestions(id)
+  const question = check && questions[check.index]
+  const back = label => link(label,'lesson/'+id)
+  const wrap = content => `<div class="reading">${link('← Lesson','lesson/'+id,'back-link')}${heading(html(item.title),'Topic check')}${content}</div>`
+  if (p.completed.includes(id)) return wrap(`<article class="card lesson-content">
+    <h2>Topic complete</h2><p>Your completion is saved.</p>${back('Return to lesson')}</article>`)
+  if (check?.misses === attemptLimit) return wrap(`<article class="card lesson-content">
+    <h2>Review required</h2><p>Both attempts for this question were used. Review the lesson, then retake the check from question one.</p>
+    ${back('Review the lesson')}</article>`)
+  if (!question) return wrap(`<article class="card lesson-content"><h2>Start from the lesson</h2>
+    <p>Read the material and worked example before starting the check.</p>${back('Open lesson')}</article>`)
+
+  return wrap(`<form class="card exercise" id="lesson-check" data-id="${id}">
+    <h2>Question ${check.index+1} of ${questions.length}</h2>
+    <p class="check-attempts">${attemptLimit-check.misses} ${check.misses ? 'attempt' : 'attempts'} remaining</p>
+    <fieldset><legend>${html(question.prompt)}</legend>
+      ${question.choices.map((choice,i) => `<label class="option"><input required type="radio" name="answer" value="${i}"><span>${html(choice)}</span></label>`).join('')}
+    </fieldset>
+    <button type="submit" class="primary">Check answer</button>
+    <p class="feedback" id="lesson-check-feedback" role="status" tabindex="-1">${html(answerMessage)}</p>
+  </form>`)
 }
 
 function dailySession(path,p,day = today()) {
@@ -367,10 +410,11 @@ function render(moveFocus = false) {
     const pages = {
       dashboard:() => dashboard(path,p), learning:() => library(path,p,id), practice:() => practice(path,p,id),
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
+      check:() => Object.hasOwn(lessons,id) ? showLessonCheck(id,p) : library(path,p),
       interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
       settings:() => settings(path,p,pref)
     }
-    const active = page === 'lesson' ? 'learning' : Object.hasOwn(nav,page) ? page : 'dashboard'
+    const active = ['lesson','check'].includes(page) ? 'learning' : Object.hasOwn(nav,page) ? page : 'dashboard'
     root.innerHTML = `<div class="shell"><aside class="sidebar"><a class="brand-link" href="#dashboard">${brand}</a>
       <nav aria-label="Main navigation">${Object.entries(nav).map(([key,[title,symbol]]) => `<a class="nav-link ${key === active ? 'active' : ''}" href="#${key}" ${key === active ? 'aria-current="page"' : ''}>${icon(symbol,19)}<span>${title}</span></a>`).join('')}</nav>
       <div class="sidebar-footer"><span class="footer-icon">${icon('target',18)}</span><div><small>YOUR CAREER GOAL</small><strong>${html(path.role)}</strong></div></div>
@@ -444,7 +488,14 @@ root.addEventListener('click', event => {
     render(true)
     return
   }
-  if (type === 'complete' && !p.completed.includes(id)) {p.completed.push(id); save(true)}
+  if (type === 'start-check' && studyRoute === 'lesson/'+id && Object.hasOwn(lessons,id) && !p.completed.includes(id)) {
+    if (!p.lessonChecks[id] || p.lessonChecks[id].misses === attemptLimit) {
+      p.lessonChecks[id] = {index:0,misses:0}
+      save()
+    }
+    go('check/'+id)
+    return
+  }
   if (type === 'bookmark') {
     p.bookmarks = p.bookmarks.includes(id) ? p.bookmarks.filter(key => key !== id) : [...p.bookmarks,id]
     save()
@@ -470,8 +521,8 @@ root.addEventListener('click', event => {
   if (type === 'export') {download('datapath-backup.json',JSON.stringify(state,null,2),'application/json'); return}
   render()
   if (type === 'interview-reveal') root.querySelector('[data-action^="interview-right:"]')?.focus()
-  if (type === 'complete' || type === 'project' || type.startsWith('interview-')) root.querySelector('.done, [role="status"]')?.setAttribute('tabindex','-1')
-  if (type === 'complete' || type === 'project') root.querySelector('.done')?.focus()
+  if (type === 'project' || type.startsWith('interview-')) root.querySelector('.done, [role="status"]')?.setAttribute('tabindex','-1')
+  if (type === 'project') root.querySelector('.done')?.focus()
 })
 
 root.addEventListener('change', async event => {
@@ -529,6 +580,26 @@ root.addEventListener('submit', event => {
       (removed.length ? 'No longer required · ' + removed.map(id => skills[id].label).join(', ') + '. ' : '') +
       (updated.next ? 'Next lesson · '+lessons[updated.next].title+'.' : 'You’re caught up on your path.')
     save()
+  }
+  if (form.id === 'lesson-check') {
+    const id = form.dataset.id
+    const p = state.progress
+    if (!data.has('answer') || !Object.hasOwn(lessons,id) || p.completed.includes(id)) return
+    const result = submitLessonAnswer(id,p.lessonChecks[id],Number(data.get('answer')))
+    if (!result) return
+    if (result.passed) {
+      p.completed.push(id)
+      delete p.lessonChecks[id]
+    } else {
+      p.lessonChecks[id] = {index:result.index,misses:result.misses}
+    }
+    answerMessage = result.misses ? 'Try again. Use the lesson’s worked example to check your reasoning.' : 'Correct. Continue with the next question.'
+    save(true)
+    render()
+    const feedback = root.querySelector('#lesson-check-feedback') || root.querySelector('.reading article h2')
+    feedback?.setAttribute('tabindex','-1')
+    feedback?.focus()
+    return
   }
   if (form.id === 'case-form') {
     const id = form.dataset.id
