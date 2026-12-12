@@ -1,3 +1,4 @@
+import {mixedQuestion, answerMixed} from './mixed-practice.js'
 import {journeyDays, journeyPhases, nextJourneyDay, submitJourneyDay} from './journey.js'
 import {handsOn, salesRows, salesCsv, matchesLabResult} from './hands-on.js'
 import {difficultyLabels, practiceQuestion, updatePractice} from './adaptive-practice.js'
@@ -389,7 +390,25 @@ function runLab(form,source) {
   worker.postMessage({kind,source})
 }
 
+function showMixed(path,p) {
+  const current = mixedQuestion(path,p,state.preferences.level)
+  const intro = heading('Mixed Practice',`${p.mixed.correct} correct · ${p.mixed.count} answered`)
+  const back = link('← Practice','practice','back-link')
+  if (practiceFeedback) return `<div class="reading">${back}${intro}
+    <article class="card lesson-content" id="answer" tabindex="-1"><p>${html(practiceFeedback)}</p>
+      ${action('Next practice question','practice-next')}</article></div>`
+  const inputs = current.choices
+    ? current.choices.map((choice,i) => `<label class="option"><input required type="radio" name="answer" value="${i}"><span>${html(choice)}</span></label>`).join('')
+    : '<label for="mixed-number">Your result</label><input id="mixed-number" name="answer" type="number" step="any" inputmode="decimal" required>'
+  return `<div class="reading">${back}${intro}<form class="card exercise" id="mixed-form" data-key="${current.key}">
+    <p class="practice-difficulty">${html(courses[lessons[current.topic].course])} · ${difficultyLabels[current.difficulty]}</p>
+    <fieldset><legend>${html(current.prompt)}</legend>${inputs}</fieldset>
+    <button class="primary" type="submit">Check answer</button>
+  </form></div>`
+}
+
 function practice(path,p,id) {
+  if (id === 'mixed') return showMixed(path,p)
   if (id === 'daily') return showDaily(path,p)
   if (id?.startsWith('mastery-') && Object.hasOwn(masteryTopics,id.slice(8))) return showMastery(id.slice(8),p)
   if (id && Object.hasOwn(lessons,id)) {
@@ -414,7 +433,9 @@ function practice(path,p,id) {
   const dailyCount = Object.keys(dailySession(path,p).answers).length
   const placement = state.preferences.level !== levels[0]
   return heading('Practice',`${total[0]} correct across ${total[1]} recorded attempts.`) +
-    `<section class="card lesson-content"><h2>Daily 10</h2><p>Practice your current topic, revisit earlier material and review missed questions. ${dailyCount} of 10 answered today.</p>
+    `<section class="card lesson-content"><h2>Mixed Practice</h2><p>Keep going at your level with a mix of role topics and material to review.</p>
+    ${link(p.mixed.count ? 'Continue mixed practice' : 'Start mixed practice','practice/mixed')}</section>
+    <section class="card lesson-content"><h2>Daily 10</h2><p>Practice your current topic, revisit earlier material and review missed questions. ${dailyCount} of 10 answered today.</p>
     ${link(dailyCount === 10 ? 'Review today’s answers' : dailyCount ? 'Continue Daily 10' : 'Start Daily 10','practice/daily')}</section>
     <section><h2>Practice activities</h2><div class="actions">
       ${link('Hands-on Labs','labs','secondary')}${link('Case Lab','cases','secondary')}${link('Interview Prep','interview','secondary')}${link('Revision','revision','secondary')}
@@ -850,6 +871,23 @@ root.addEventListener('submit', event => {
   }
   if (form.id === 'lab-form') {
     if (!labStop) runLab(form,data.get('source'))
+    return
+  }
+  if (form.id === 'mixed-form') {
+    const p = state.progress
+    const current = mixedQuestion(pathFor(state.preferences,p),p,state.preferences.level)
+    if (Number(form.dataset.key) !== current.key || practiceFeedback) return
+    const correct = answerMixed(current,data.get('answer'))
+    if (correct === null) return
+    p.attempts[current.topic] = updatePractice(p.attempts[current.topic],current.difficulty,correct,today())
+    p.mixed.count++
+    p.mixed.correct += Number(correct)
+    p.mixed.recent = [...p.mixed.recent,current.topic].slice(-6)
+    const expected = current.choices ? current.choices[current.answer] : current.result
+    practiceFeedback = (correct ? 'Correct. ' : 'Correct answer: '+expected+'. ')+current.explanation
+    save(true)
+    render()
+    root.querySelector('#answer')?.focus()
     return
   }
   if (form.id === 'exercise') {
