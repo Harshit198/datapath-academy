@@ -16,9 +16,7 @@ export const roles = {
 
 export const levels = ['Complete beginner','Know the basics','Intermediate','Preparing for interviews']
 export const coding = ['Prefer roles with minimal coding','Comfortable with SQL and formulas','Comfortable learning programming','No preference']
-export const times = [30,60,120,180]
 export const goals = ['Learn from scratch','Become job-ready','Prepare for an upcoming interview','Improve existing skills','Build portfolio projects']
-export const timeLabel = minutes => ({30:'30 minutes',60:'1 hour',120:'2 hours',180:'3 or more hours'})[minutes]
 
 // One catalog. Multiple skills can point to the same lesson.
 export const courses = {
