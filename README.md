@@ -18,12 +18,18 @@ Netlify can build the static app with the checked-in `netlify.toml` configuratio
 
 ## Architecture and coverage
 
-- `src/catalog.js` defines 11 career choices, the skill dictionary, six courses, 16 lessons and checks, eight interview questions and four guided projects. Stable IDs are shared across roles and activities. Role defaults are editable product configuration and vary from actual job requirements.
+- `src/catalog.js` defines 11 career choices, the skill dictionary, six courses, 19 lessons and practice exercises, eight interview questions and four guided projects. Stable IDs are shared across roles and activities. Role defaults are editable product configuration and vary from actual job requirements.
 - `src/core.js` assigns priorities, promotes prerequisites, orders eligible lessons, budgets sessions, calculates required-lesson completion and derives revision from actual answers. A seven-day interval applies after a correct answer. Incorrect latest answers become due immediately. Formulas, SQL, DAX and general-purpose programming have separate catalog entries.
 - `src/app.js` renders onboarding, path overview, the library, activities and settings. Career settings recalculate additions, removals and the next lesson without deleting activity. Placement uses an optional set of foundation questions and never grants completion.
-- Version 5 local storage uses the key `datapath-academy`. A defined version 1 import shape uses the same envelope and accepts `progress.completedLessons`. Versions 1 through 4 migrate without losing existing lesson and practice progress. Import validates IDs and record types. This compatibility fixture represents a documented format, since no previous app existed. Import is a confirmed replace operation. Files remain on-device. Export before clearing browser storage or switching devices.
+- Version 6 local storage uses the key `datapath-academy`. A defined version 1 import shape uses the same envelope and accepts `progress.completedLessons`. Versions 1 through 5 migrate without losing existing lesson and practice progress. Import validates IDs and record types. This compatibility fixture represents a documented format, since no previous app existed. Import is a confirmed replace operation. Files remain on-device. Export before clearing browser storage or switching devices.
 - Job descriptions stay in memory. Saved preferences retain only the reviewed matches and corrections. Matching uses aliases and section cues. It can miss unlisted terms, negation, merged requirements and nuanced priorities. Unknown skills can be added during review and appear as “Not currently covered.”
 - Path progress measures completed required lessons for the active configuration. Individual course progress, recorded practice accuracy, interview self-assessment and overall activity are separate. Optional lessons do not lower required-path completion. Coverage and completion are not employability predictions.
+
+## Lesson structure and topic checks
+
+Course contents list the sections and practice exercise for each topic. Each lesson includes named sections, a worked example and a three-question topic check. A learner must answer every question correctly to complete the topic. A second miss on one question locks the check until the learner returns to that lesson and selects Retake topic check. A retake starts at the first question. The app saves the current question, missed attempt count and review state across reloads. Older completion records carry over. Standalone practice exercises remain available for review.
+
+The SQL course progresses from filtering and aggregation to joins, common table expressions and window functions. The three new topics include prerequisite links, worked examples and their own questions.
 
 ## Daily practice and topic mastery
 

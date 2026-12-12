@@ -82,7 +82,7 @@ test('time and goals use real lessons without granting completion', () => {
 
 test('normalizes invalid fields and migrates version 1 completion data', () => {
   const restored = restore({version:1,preferences:{role:'__proto__',time:'no'},progress:{completedLessons:['excel','bogus','excel'],bookmarks:['excel'],projects:['sales']}})
-  assert.equal(restored.version,5)
+  assert.equal(restored.version,6)
   assert.equal(restored.preferences.role,defaults.role)
   assert.equal(restored.preferences.time,defaults.time)
   assert.deepEqual(restored.progress.completed,['excel'])
@@ -194,4 +194,37 @@ test('case progress preserves typed answers and stops at invalid imported steps'
   assert.deepEqual(state.progress.completed,['excel'])
   assert.deepEqual(state.progress.cases,{'missing-revenue':[1,400,2,'Example']})
   assert.deepEqual(restore(JSON.stringify(state)),state)
+})
+
+test('every lesson has structured content and a valid three-question check', async () => {
+  const {material,lessonQuestions} = await import('../src/lesson-material.js')
+  for (const [id,lesson] of Object.entries(lessons)) {
+    assert.equal(material[id].headings.length,lesson.content.length)
+    assert.ok(material[id].worked)
+    const questions = lessonQuestions(id)
+    assert.equal(questions.length,3)
+    assert.ok(questions.every(question => question.choices[question.answer]))
+  }
+  const path = pathFor(pref('data-analyst'))
+  const ordered = ['sql','sqljoins','sqlcte','sqlwindow']
+  assert.deepEqual(path.order.filter(id => ordered.includes(id)),ordered)
+})
+
+test('lesson checks persist a two-miss lock and pass only after every question', async () => {
+  const {submitLessonAnswer} = await import('../src/lesson-check.js')
+  const {lessonQuestions} = await import('../src/lesson-material.js')
+  const id = 'excel'
+  const initial = {index:0,misses:0}
+  const once = submitLessonAnswer(id,initial,1)
+  assert.deepEqual(once,{index:0,misses:1})
+  const twice = submitLessonAnswer(id,once,2)
+  assert.deepEqual(twice,{index:0,misses:2})
+  const restored = restore({version:6,progress:{lessonChecks:{excel:twice,lookup:{index:8,misses:0}}}})
+  assert.deepEqual(restored.progress.lessonChecks,{excel:twice})
+  assert.equal(submitLessonAnswer(id,restored.progress.lessonChecks.excel,0),null)
+  let result = initial
+  for (const [index,question] of lessonQuestions(id).entries()) {
+    result = submitLessonAnswer(id,result,question.answer)
+    assert.equal(result.passed,index === 2)
+  }
 })
