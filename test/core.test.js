@@ -82,7 +82,7 @@ test('time and goals use real lessons without granting completion', () => {
 
 test('normalizes invalid fields and migrates version 1 completion data', () => {
   const restored = restore({version:1,preferences:{role:'__proto__',time:'no'},progress:{completedLessons:['excel','bogus','excel'],bookmarks:['excel'],projects:['sales']}})
-  assert.equal(restored.version,3)
+  assert.equal(restored.version,4)
   assert.equal(restored.preferences.role,defaults.role)
   assert.equal(restored.preferences.time,defaults.time)
   assert.deepEqual(restored.progress.completed,['excel'])
@@ -108,7 +108,7 @@ test('backups round-trip practice, interview and activity and drive revision', (
   const s = newState()
   s.preferences = pref('data-analyst')
   s.progress.attempts.sql = {right:0,wrong:2,lastCorrect:false,day:'2026-12-10'}
-  s.progress.interviews.hr = {correct:true,day:'2026-12-01',incorrect:1}
+  s.progress.interviews.hr = {correct:true,day:'2026-12-01',incorrect:1,confidentEver:true}
   s.progress.activity = ['2026-12-09','2026-12-10']
   assert.deepEqual(restore(JSON.stringify(s)),s)
   const items = revisions(pathFor(s.preferences,s.progress),s.progress,'2026-12-11')
@@ -148,4 +148,37 @@ test('mastery history and in-progress sets survive backup validation', async () 
   const migrated = restore({version:2,progress:{completed:['excel']}})
   assert.deepEqual(migrated.progress.completed,['excel'])
   assert.deepEqual(migrated.progress.drills,{})
+})
+
+test('achievements recognize mastery and best historical streak, without inflating progress', async () => {
+  const {achievements} = await import('../src/achievements.js')
+  const {questionsAt} = await import('../src/mastery.js')
+  const p = newState().progress
+  const badge = title => achievements(p).find(item => item.title === title)
+  assert.ok(achievements(p).every(item => !item.earned && item.value === 0))
+  for (let level = 0; level < 3; level++) {
+    for (const id of questionsAt('sql',level)) p.drills[id] = {right:1}
+  }
+  p.completed.push('excel')
+  p.activity.push('2026-12-08','2026-11-03','2026-11-01','2026-11-02')
+  assert.equal(badge('SQL Mastery').earned,true)
+  assert.equal(badge('Excel Mastery').earned,false)
+  assert.equal(badge('On a Roll').earned,true)
+  assert.equal(badge('Week of Momentum').earned,false)
+  assert.equal(badge('First Steps').earned,true)
+  assert.equal(badge('Perfect 10').earned,false)
+})
+
+test('last completed Daily 10 in a version 3 backup earns a persistent badge', async () => {
+  const {dailyQuestions} = await import('../src/mastery.js')
+  const {questions} = await import('../src/questions.js')
+  const day = '2026-12-12'
+  const ids = dailyQuestions(pathFor(defaults),{},day)
+  const answers = Object.fromEntries(ids.map(id => [id,questions[id].answer]))
+  const state = restore({version:3,progress:{daily:{day,ids,answers}}})
+  assert.equal(state.progress.bestDailyScore,10)
+  state.progress.daily = null
+  assert.equal(restore(JSON.stringify(state)).progress.bestDailyScore,10)
+  delete answers[ids[0]]
+  assert.equal(restore({version:3,progress:{daily:{day,ids,answers}}}).progress.bestDailyScore,0)
 })

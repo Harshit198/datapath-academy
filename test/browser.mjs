@@ -121,6 +121,17 @@ try {
     await mobile.getByRole('button',{name:'Continue',exact:true}).click()
   }
   assert.equal(questions[await mobile.locator('#drill').getAttribute('data-id')].level,1)
+  await desktop.getByRole('link',{name:'See your Perfect 10 achievement'}).click()
+  await title('Achievements')
+  const unlocked = name => desktop.getByRole('article').filter({has:desktop.getByRole('heading',{name,exact:true})}).getByText('Unlocked',{exact:true})
+  assert.ok(await unlocked('Perfect 10').isVisible())
+  assert.ok(await unlocked('First Steps').isVisible())
+  await desktop.reload()
+  await unlocked('Perfect 10').waitFor()
+  await mobile.getByRole('navigation').getByRole('link',{name:'Achievements',exact:true}).click()
+  await mobile.getByRole('heading',{name:'Achievements',exact:true}).waitFor()
+  await mobile.getByRole('link',{name:'Work toward SQL Mastery'}).click()
+  await mobile.getByRole('heading',{name:'SQL mastery',exact:true}).waitFor()
   assert.deepEqual(errors,[])
   console.log('Desktop and mobile flows passed.')
 } finally {
