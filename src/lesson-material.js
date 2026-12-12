@@ -1,3 +1,4 @@
+import {expandedTopics} from './course-expansion.js'
 import {lessons} from './catalog.js'
 
 const item = (prompt,choices,answer) => ({prompt,choices,answer})
@@ -155,7 +156,10 @@ export const material = {
       item('Which Python type is suitable for parsing exact decimal currency from a string?',['bool','decimal.Decimal','set'],1),
       item('What should you do with a row whose amount cannot be parsed?',['Assign it zero without noting it','Stop and delete the file','Record it as rejected and reconcile the remaining data'],2)
     ]
-  }
+  },
+  ...Object.fromEntries(Object.entries(expandedTopics).map(([id,{sections,worked,check}]) => [
+    id,{headings:sections.map(([heading]) => heading),worked,questions:check.slice(1)}
+  ]))
 }
 
 export function lessonQuestions(id) {

@@ -2,11 +2,11 @@ import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {extname} from 'node:path'
 
-const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css'}
+const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.mjs':'text/javascript', '.wasm':'application/wasm', '.json':'application/json', '.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
   const pathname = url.pathname === '/' ? '/index.html' : url.pathname
-  if (!/^\/(index\.html|src\/[\w.-]+)$/.test(pathname)) {
+  if (!/^\/(index\.html|src\/(?:assets\/|vendor\/)?[\w.-]+)$/.test(pathname)) {
     res.writeHead(404).end()
     return
   }

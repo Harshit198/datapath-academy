@@ -230,3 +230,8 @@ pre {overflow:auto;padding:12px;background:#f2f3ec;border-radius:8px}
 .sql-lab h3 {margin-top:15px}
 .sql-setup {padding:10px 12px;border:1px solid var(--line);border-radius:8px}
 .sql-setup p {margin:7px 0}
+
+.practice-difficulty {margin-bottom:10px;color:var(--muted);font-size:.88rem;font-weight:650}
+#lab-source {font-family:ui-monospace,monospace;tab-size:2}
+#lab-form {margin-top:14px}
+#lab-output {max-height:240px;white-space:pre;overflow:auto}

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {roles, skills, lessons, coding, goals} from '../src/catalog.js'
+import {roles, skills, lessons, courses, coding, goals} from '../src/catalog.js'
 import {defaults, newState, preferences, pathFor, restore, load, parseJob, isCovered, customJobSkill, revisions, streak} from '../src/core.js'
 
 const pref = (role, extra = {}) => preferences({...defaults,role,...extra})
@@ -242,4 +242,25 @@ test('SQL lab queries and challenge solutions return their documented results', 
   } finally {
     db.close()
   }
+})
+
+test('topic practice has independent prompts and adapts after a right or wrong answer', async () => {
+  const {practiceBank,practiceQuestion,updatePractice} = await import('../src/adaptive-practice.js')
+  const {lessonQuestions} = await import('../src/lesson-material.js')
+  for (const course of Object.keys(courses)) {
+    assert.equal(Object.values(lessons).filter(item => item.course === course).length,5)
+  }
+  for (const id of Object.keys(lessons)) {
+    const checkPrompts = new Set(lessonQuestions(id).map(question => question.prompt))
+    assert.equal(practiceBank[id].length,3)
+    assert.ok(practiceBank[id].every(question => !checkPrompts.has(question.prompt) && question.choices[question.answer]))
+  }
+  const day = '2026-12-12'
+  const started = practiceQuestion('excel',undefined,'Intermediate')
+  assert.equal(started.difficulty,2)
+  const missed = updatePractice(undefined,started.difficulty,false,day)
+  assert.equal(practiceQuestion('excel',missed,'Intermediate').difficulty,1)
+  const recovered = updatePractice(missed,1,true,day)
+  const state = restore({version:6,progress:{attempts:{excel:recovered}}})
+  assert.equal(state.progress.attempts.excel.difficulty,2)
 })

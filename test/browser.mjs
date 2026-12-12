@@ -1,3 +1,4 @@
+import {handsOn} from '../src/hands-on.js'
 import {questions} from '../src/questions.js'
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
@@ -62,9 +63,16 @@ try {
   await title('Topic complete')
   await desktop.getByRole('link',{name:'Return to lesson',exact:true}).click()
   await desktop.getByRole('link',{name:'Practice this lesson'}).click()
-  await desktop.getByText('Totals mixed into source rows',{exact:true}).click()
+  await desktop.getByText('4',{exact:true}).click()
   await button('Check answer').click()
-  assert.match(await desktop.locator('#answer').innerText(),/One transaction per row/)
+  assert.match(await desktop.locator('#answer').innerText(),/Correct answer: 25/)
+  await button('Next practice question').click()
+  await desktop.getByText('25',{exact:true}).click()
+  await button('Check answer').click()
+  await button('Next practice question').click()
+  await desktop.getByText('Applied',{exact:true}).waitFor()
+  await desktop.getByText('=SUM(C2:C10)',{exact:true}).click()
+  await button('Check answer').click()
   await nav('Practice').click()
   await desktop.getByRole('main').getByRole('link',{name:'Revision',exact:true}).click()
   await title('Revision')
@@ -92,7 +100,7 @@ try {
   assert.equal(backup.preferences.overrides.python,'exclude')
   assert.deepEqual(backup.progress.completed,['excel'])
   assert.deepEqual(backup.progress.bookmarks,['excel'])
-  assert.equal(backup.progress.attempts.excel.wrong,1)
+  assert.equal(backup.progress.attempts.excel.wrong,2)
 
   const mobile = await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true})
   mobile.on('pageerror',error => errors.push(error.message))
@@ -222,7 +230,7 @@ try {
   await mobile.getByRole('link',{name:/^SQL /}).click()
   await mobile.getByRole('heading',{name:'Course contents',exact:true}).waitFor()
   await mobile.getByRole('link',{name:'Rank and compare rows with window functions',exact:true}).waitFor()
-  assert.equal(await mobile.getByRole('link',{name:'Practice exercise',exact:true}).count(),4)
+  assert.equal(await mobile.getByRole('link',{name:'Practice exercise',exact:true}).count(),5)
   await mobile.getByRole('link',{name:'Rank and compare rows with window functions',exact:true}).click()
   await mobile.getByText('SQL lab · Track running customer revenue',{exact:true}).click()
   await mobile.getByRole('heading',{name:'Worked query',exact:true}).waitFor()
@@ -232,6 +240,26 @@ try {
   const sqlDownload = mobile.waitForEvent('download')
   await mobile.getByRole('button',{name:'Download setup SQL',exact:true}).click()
   assert.equal((await sqlDownload).suggestedFilename(),'datapath-practice.sql')
+  assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth),360)
+  for (const [kind,lab] of Object.entries(handsOn)) {
+    await desktop.goto(url+'/#labs/'+kind+'/1')
+    await desktop.getByRole('heading',{name:lab.title+' Lab',exact:true}).waitFor()
+    for (const [index,task] of lab.tasks.entries()) {
+      await desktop.getByText('Task '+(index+1)+' of '+lab.tasks.length,{exact:true}).waitFor()
+      await desktop.getByRole('textbox',{name:kind === 'excel' ? 'Formula' : lab.title+' editor'}).fill(task.solution)
+      await button('Run and check').click()
+      const status = desktop.locator('#lab-status')
+      await status.getByText(/Result matches|Result differs|Check your input|Run stopped|engine could not start/).waitFor({timeout:30000})
+      assert.match(await status.innerText(),/Result matches/,kind+' task '+(index+1)+' '+await desktop.locator('#lab-output').textContent())
+      if (index < lab.tasks.length-1) await desktop.getByRole('link',{name:'Next task',exact:true}).click()
+    }
+  }
+  await mobile.getByRole('navigation').getByRole('link',{name:'Practice',exact:true}).click()
+  await mobile.getByRole('link',{name:'Hands-on Labs',exact:true}).click()
+  await mobile.getByRole('link',{name:'Open Excel lab',exact:true}).click()
+  const workbook = mobile.waitForEvent('download')
+  await mobile.getByRole('link',{name:'Download Excel workbook',exact:true}).click()
+  assert.equal((await workbook).suggestedFilename(),'datapath-excel.xlsx')
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth),360)
   assert.deepEqual(errors,[])
   console.log('Desktop and mobile flows passed.')

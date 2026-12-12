@@ -33,7 +33,7 @@ export function restore(raw) {
   const p = input.progress
   const attempts = Object.fromEntries(Object.entries(record(p.attempts) ? p.attempts : {}).filter(([id,v]) =>
     known(lessons,id) && record(v) && counts(v.right) && counts(v.wrong) && typeof v.lastCorrect === 'boolean' && date(v.day)
-  ).map(([id,v]) => [id,{right:v.right,wrong:v.wrong,lastCorrect:v.lastCorrect,day:v.day}]))
+  ).map(([id,v]) => [id,{right:v.right,wrong:v.wrong,lastCorrect:v.lastCorrect,day:v.day,...([0,1,2].includes(v.difficulty) ? {difficulty:v.difficulty} : {})}]))
   const interviews = Object.fromEntries(Object.entries(record(p.interviews) ? p.interviews : {}).filter(([id,v]) =>
     known(interview,id) && record(v) && typeof v.correct === 'boolean' && date(v.day)
   ).map(([id,v]) => [id,{correct:v.correct,day:v.day,confidentEver:v.correct || v.confidentEver === true,incorrect:counts(v.incorrect) ? v.incorrect : Number(!v.correct)}]))

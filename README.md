@@ -4,7 +4,7 @@ A browser-based learning application for analyst roles. The supplied GitHub repo
 
 ## Run locally
 
-Use Node.js 22 or newer.
+Use Node.js 22.13 or newer.
 
 ```sh
 npm ci
@@ -14,11 +14,11 @@ npm run dev
 
 Open http://localhost:3000. Run `npm test` for curriculum and storage checks and `npm run test:browser` for desktop and mobile flows. Browser tests use `CHROMIUM_PATH`, system Chromium if available, or Playwright Chromium from `npx playwright install chromium`.
 
-Netlify can build the static app with the checked-in `netlify.toml` configuration. Production output goes to `dist/`. The app uses hash routes, so direct lesson links work on static hosting. The build and app runtime require no third-party libraries or services. Playwright is a development dependency.
+Netlify can build the static app with the checked-in `netlify.toml` configuration. Production output goes to `dist/`. The app uses hash routes, so direct lesson links work on static hosting. The build packages the browser runtimes with the static site. The labs run in browser workers and need no external service. Playwright is a development dependency.
 
 ## Architecture and coverage
 
-- `src/catalog.js` defines 11 career choices, the skill dictionary, six courses, 19 lessons and practice exercises, eight interview questions and four guided projects. Stable IDs are shared across roles and activities. Role defaults are editable product configuration and vary from actual job requirements.
+- `src/catalog.js` defines 11 career choices, the skill dictionary, six courses with five topics each, 30 lesson checks and 30 adaptive practice sets, eight interview questions and four guided projects. Stable IDs are shared across roles and activities. Role defaults are editable product configuration and vary from actual job requirements.
 - `src/core.js` assigns priorities, promotes prerequisites, orders eligible lessons, budgets sessions, calculates required-lesson completion and derives revision from actual answers. A seven-day interval applies after a correct answer. Incorrect latest answers become due immediately. Formulas, SQL, DAX and general-purpose programming have separate catalog entries.
 - `src/app.js` renders onboarding, path overview, the library, activities and settings. Career settings recalculate additions, removals and the next lesson without deleting activity. Placement uses an optional set of foundation questions and never grants completion.
 - Version 6 local storage uses the key `datapath-academy`. A defined version 1 import shape uses the same envelope and accepts `progress.completedLessons`. Versions 1 through 5 migrate without losing existing lesson and practice progress. Import validates IDs and record types. This compatibility fixture represents a documented format, since no previous app existed. Import is a confirmed replace operation. Files remain on-device. Export before clearing browser storage or switching devices.
@@ -29,7 +29,13 @@ Netlify can build the static app with the checked-in `netlify.toml` configuratio
 
 Course contents list the sections and practice exercise for each topic. Each lesson includes named sections, a worked example and a three-question topic check. A learner must answer every question correctly to complete the topic. A second miss on one question locks the check until the learner returns to that lesson and selects Retake topic check. A retake starts at the first question. The app saves the current question, missed attempt count and review state across reloads. Older completion records carry over. Standalone practice exercises remain available for review.
 
-The SQL course progresses from filtering and aggregation to joins, common table expressions and window functions. The four topics use one downloadable SQLite dataset. Each SQL lab includes a worked query, an independent exercise, and a revealable solution with expected output. Run the script and queries in a local SQLite client. The browser displays the labs.
+The SQL course progresses from filtering and aggregation to joins, common table expressions, window functions and conditional totals. The worked SQL examples share a downloadable SQLite dataset.
+
+## Hands-on labs and adaptive topic practice
+
+- Each course has five topics. Each topic has a three-question completion check and three distinct Practice questions at foundation, applied, and challenge levels. Practice starts from the learner’s selected level, moves up on a correct response, and moves down after a miss. Practice tiers persist by topic. Questions repeat once a learner exhausts the available tiers.
+- Excel, SQL, and Python each have four runnable tasks based on a sales export. The Excel lab evaluates supported Excel-compatible formulas against a fixed dataset and offers an .xlsx workbook for Microsoft Excel. The SQL lab runs SQLite SELECT queries and compares the result rows. The Python lab runs Python with Pyodide and checks printed output. It includes the sample file in the worker’s filesystem.
+- Lab assets load on demand from the same host. Each run starts a worker, has a 25-second limit, and uses in-memory sample data. Successful runs count as learning activity. Lab answers and code are kept separate from course completion checks. The engine and dependency licenses are included in the published build. The Python runtime source is at https://github.com/pyodide/pyodide/tree/0.29.3.
 
 ## Daily practice and topic mastery
 
@@ -47,7 +53,7 @@ Six four-step cases give learners simulated business data and an assignment. The
 
 ## Content limits
 
-The catalog is introductory. Excel, Power Query, SQL, Power BI and Python include walkthroughs and browser knowledge checks. The site does not execute queries or code or recreate Excel, Power BI Desktop or Power BI Service. Guided projects supply briefs, starter CSVs and completion tracking. The learner uses their own tools to produce the work and self-assesses completion.
+The catalog is introductory. Excel, Power Query, SQL, Power BI and Python include walkthroughs and browser knowledge checks. The Excel lab covers supported formulas and supplies a workbook for desktop Excel. Power BI lessons guide work in Power BI Desktop or Power BI Service. Guided projects supply briefs, starter CSVs and completion tracking. The learner uses their own tools to produce the work and self-assesses completion.
 
 The initial projects cover daily sales reporting, e-commerce sales, a business requirements document and a Power BI sales dashboard. Further project work includes attendance, inventory and monthly performance reporting, customer retention, finance and dedicated DAX projects, plus requirements simulations and standalone user story projects. The full interview bank covers technical, practical, business, communication, HR and project discussion prompts. More role-specific questions, exercises and advanced modules are future content work.
 

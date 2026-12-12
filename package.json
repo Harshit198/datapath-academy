@@ -10,5 +10,11 @@
   },
   "devDependencies": {
     "playwright": "^1.66.0"
+  },
+  "dependencies": {
+    "esbuild": "0.25.12",
+    "fast-formula-parser": "1.0.19",
+    "pyodide": "0.29.3",
+    "sql.js": "1.17.0"
   }
 }
