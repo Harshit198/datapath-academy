@@ -1,3 +1,4 @@
+import {setupSql, sqlLabs} from './sql-labs.js'
 import {material, lessonQuestions} from './lesson-material.js'
 import {attemptLimit, submitLessonAnswer} from './lesson-check.js'
 import {analystCases, caseAnswer} from './cases.js'
@@ -39,7 +40,8 @@ const icons = {
 const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name] || icons.book}"/></svg>`
 const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const brand = `<div class="brand"><span class="brand-icon">${icon('logo',22)}</span><span>DataPath<small>ACADEMY</small></span></div>`
-const nav = {dashboard:['Overview','home'], learning:['My Learning','book'], practice:['Practice','practice'], interview:['Interview Prep','interview'], projects:['Projects','projects'], cases:['Case Lab','target'], revision:['Revision','review'], achievements:['Achievements','trophy'], settings:['Settings','settings']}
+const nav = {dashboard:['Home','home'], learning:['My Learning','book'], practice:['Practice','practice'], achievements:['Progress','trophy'], settings:['Settings','settings']}
+const navParent = {lesson:'learning', check:'learning', projects:'learning', cases:'practice', interview:'practice', revision:'practice'}
 const roleIcons = ['sign','screen','sign','screen','users','target','sign','screen','settings','screen','target']
 const onboarding = [
   ['role','What role are you aiming for?','Choose a career goal to shape your curriculum.',Object.entries(roles).map(([id, data],i) => [id,data[0],roleIcons[i]])],
@@ -112,14 +114,44 @@ function library(path, p, course) {
     heading(courses[course],byCourse(course).filter(id => p.completed.includes(id)).length+' of '+byCourse(course).length+' topics complete') +
     `<section><h2>Course contents</h2><ol class="course-contents">${byCourse(course).map(id => `<li class="card lesson-content">
       <h3>${link(html(lessons[id].title),'lesson/'+id,'text-link')}</h3>
-      <ul>${material[id].headings.map(title => `<li>${html(title)}</li>`).join('')}</ul>
-      <p>${p.completed.includes(id) ? 'Completed' : p.lessonChecks[id]?.misses === attemptLimit ? 'Review required' : '3-question topic check'}</p>
-      ${link('Practice exercise','practice/'+id,'secondary')}
+      <p>${p.completed.includes(id) ? 'Completed' : p.lessonChecks[id]?.misses === attemptLimit ? 'Review required' : '3-question topic check'}${Object.hasOwn(sqlLabs,id) ? ' · Includes SQL lab' : ''}</p>
+      <details><summary>What you’ll cover</summary><ul>${material[id].headings.map(title => `<li>${html(title)}</li>`).join('')}</ul></details>
+      ${link('Practice exercise','practice/'+id,'text-link')}
     </li>`).join('')}</ol></section>`
   return heading('My Learning','Follow your path or explore the complete course library.') +
     `<section><h2>Next study session</h2><div class="list">${lessonRows(path.session,path,p) || empty('You’re caught up on required and recommended lessons.')}</div></section>
     <section><h2>Course library</h2><div class="list">${Object.entries(courses).map(([id,title]) => `<a class="list-row" href="#learning/${id}"><span class="row-icon">${icon('book',18)}</span><span class="row-main"><strong>${html(title)}</strong><small>${byCourse(id).filter(key => p.completed.includes(key)).length} of ${byCourse(id).length} lessons complete</small></span>${icon('chevron',18)}</a>`).join('')}</div></section>
+    <section><h2>Apply what you’ve learned</h2>${link('Projects','projects','secondary')}</section>
     ${p.bookmarks.length ? `<section><h2>Bookmarks</h2><div class="list">${lessonRows(p.bookmarks,path,p)}</div></section>` : ''}`
+}
+
+function sqlLab(id) {
+  if (!Object.hasOwn(sqlLabs,id)) return ''
+  const lab = sqlLabs[id]
+  const result = rows => html(rows.map(row => row.join(' | ')).join('\n'))
+  return `<details class="card sql-lab">
+    <summary>SQL lab · ${html(lab.title)}</summary>
+    <p>${html(lab.task)}</p>
+    <details class="sql-setup">
+      <summary>Set up the practice data</summary>
+      <p>Run this script in an empty SQLite database on your device. Then try the queries below in the same database.</p>
+      ${action('Download setup SQL','sql-setup','secondary')}
+      <pre><code>${html(setupSql)}</code></pre>
+    </details>
+    <h3>Worked query</h3>
+    <pre><code>${html(lab.query)}</code></pre>
+    <h3>Expected result</h3>
+    <pre>${result(lab.results)}</pre>
+    <p>${html(lab.why)}</p>
+    <h3>Try it yourself</h3>
+    <p>${html(lab.challenge)}</p>
+    <details class="sql-setup">
+      <summary>Show solution and expected result</summary>
+      <pre><code>${html(lab.solution)}</code></pre>
+      <pre>${result(lab.expected)}</pre>
+      <p>${html(lab.review)}</p>
+    </details>
+  </details>`
 }
 
 function showLesson(id, path, p) {
@@ -135,6 +167,7 @@ function showLesson(id, path, p) {
     <article class="card lesson-content">${item.content.map((paragraph,i) => `<section class="lesson-section"><h2>${html(content.headings[i])}</h2><p>${html(paragraph)}</p></section>`).join('')}
       <section class="lesson-section"><h2>Worked example</h2><p>${html(content.worked)}</p></section>
     </article>
+    ${sqlLab(id)}
     <section class="card lesson-content lesson-assessment"><h2>Topic check</h2>
       <p>${done ? 'This topic is complete.' : 'Answer all three questions correctly to complete the topic. Two misses on one question send you back to review.'}</p>
       <div class="actions">${done ? `<span class="done">${icon('check',18)} Completed</span>` : action(review ? 'Retake topic check' : check ? 'Resume topic check' : 'Start topic check','start-check:'+id)}
@@ -242,12 +275,14 @@ function practice(path,p,id) {
   return heading('Practice',`${total[0]} correct across ${total[1]} recorded attempts.`) +
     `<section class="card lesson-content"><h2>Daily 10</h2><p>Practice your current topic, revisit earlier material and review missed questions. ${dailyCount} of 10 answered today.</p>
     ${link(dailyCount === 10 ? 'Review today’s answers' : dailyCount ? 'Continue Daily 10' : 'Start Daily 10','practice/daily')}</section>
-    <section class="card lesson-content"><h2>Case Lab</h2><p>Investigate a business problem and make a recommendation using the evidence.</p>${link('Explore analyst cases','cases','secondary')}</section>
+    <section><h2>Practice activities</h2><div class="actions">
+      ${link('Case Lab','cases','secondary')}${link('Interview Prep','interview','secondary')}${link('Revision','revision','secondary')}
+    </div></section>
     <section><h2>Topic mastery</h2><div class="list">${practiceTopics(path).map(topic => {
       const level = currentLevel(topic,p.drills)
       return `<a class="list-row" href="#practice/mastery-${topic}"><span class="row-icon">${icon('target',18)}</span><span class="row-main"><strong>${masteryTopics[topic].title}</strong><small>${level} of 3 levels complete</small></span>${icon('chevron',18)}</a>`
     }).join('')}</div></section>
-    <section><h2>Recommended for your role</h2>${path.gaps.length ? `<p>Required topics without an exercise · ${path.gaps.map(key => html(skills[key].label)).join(', ')}.</p>` : ''}<div class="list">${lessonRows(path.practice,path,p,'practice') || empty('Explore exercises in the library.')}</div></section>
+    <details class="card"><summary>Recommended exercises</summary>${path.gaps.length ? `<p>Required topics without an exercise · ${path.gaps.map(key => html(skills[key].label)).join(', ')}.</p>` : ''}<div class="list">${lessonRows(path.practice,path,p,'practice') || empty('Explore exercises in the library.')}</div></details>
     ${placement ? `<section><h2>Optional placement check</h2><p>Try these foundation questions to identify what to review. Placement leaves lesson completion to you.</p><div class="list">${lessonRows(path.practice.filter(key => lessons[key].prerequisites.length === 0).slice(0,4),path,p,'practice')}</div></section>` : ''}
     <details class="card"><summary>Complete practice library</summary><div class="list">${lessonRows(Object.keys(lessons),path,p,'practice')}</div></details>`
 }
@@ -261,7 +296,7 @@ function interviewPage(path,p,id) {
       ${p.interviews[id] ? `<p role="status">Last result · ${p.interviews[id].correct ? 'Answered confidently' : 'Needs revision'}</p>` : ''}</article></div>`
   }
   const rows = ids => ids.map(key => `<a class="list-row" href="#interview/${key}"><span class="row-icon">${icon('interview',18)}</span><span class="row-main"><strong>${html(interview[key][1])}</strong><small>${html(interview[key][0])}${p.interviews[key] ? (p.interviews[key].correct ? ' · Confident' : ' · Needs revision') : ''}</small></span>${icon('chevron',18)}</a>`).join('')
-  return heading('Interview Prep', `${path.interviewIds.filter(key => p.interviews[key]?.correct).length} of ${path.interviewIds.length} recommended questions answered confidently.`) +
+  return link('← Practice','practice','back-link') + heading('Interview Prep', `${path.interviewIds.filter(key => p.interviews[key]?.correct).length} of ${path.interviewIds.length} recommended questions answered confidently.`) +
     `<section><h2>Recommended questions</h2><div class="list">${rows(path.interviewIds)}</div></section>
     <details class="card"><summary>Complete question bank</summary><div class="list">${rows(Object.keys(interview))}</div></details>`
 }
@@ -276,7 +311,7 @@ function projectPage(path,p,id) {
       <div class="actions">${p.projects.includes(id) ? '<span class="done">Project complete</span>' : action('Mark project complete','project:'+id)}</div></div>`
   }
   const rows = ids => ids.map(key => `<a class="list-row" href="#projects/${key}"><span class="row-icon">${icon('projects',18)}</span><span class="row-main"><strong>${html(projects[key].title)}</strong><small>${p.projects.includes(key) ? 'Completed' : html(projects[key].brief)}</small></span>${icon('chevron',18)}</a>`).join('')
-  return heading('Projects','Build portfolio work with guided briefs and starter data.') +
+  return link('← My Learning','learning','back-link') + heading('Projects','Build portfolio work with guided briefs and starter data.') +
     `<section><h2>Recommended projects</h2><div class="list">${rows(path.recommendedProjects) || empty('Choose any project in the library.')}</div></section>
     <details class="card"><summary>Complete project library</summary><div class="list">${rows(Object.keys(projects))}</div></details>`
 }
@@ -291,7 +326,7 @@ function caseResult(step, answer) {
 function casesPage(progress,id) {
   if (!Object.hasOwn(analystCases,id)) {
     const complete = Object.entries(analystCases).filter(([key,item]) => progress.cases[key]?.length === item.steps.length).length
-    return heading('Case Lab','Work through realistic analyst assignments, from the first clue to the final recommendation.') +
+    return link('← Practice','practice','back-link') + heading('Case Lab','Work through realistic analyst assignments, from the first clue to the final recommendation.') +
       `<div class="section-heading"><h2>${complete} of ${Object.keys(analystCases).length} cases complete</h2></div>
       <div class="case-grid">${Object.entries(analystCases).map(([key,item]) => {
         const solved = progress.cases[key]?.length || 0
@@ -365,7 +400,7 @@ function revisionPage(path,p) {
     const title = item.type === 'interview' ? interview[item.id][1] : lessons[item.id].title
     return `<a class="list-row" href="#${item.type}/${item.id}"><span class="row-icon">${icon('review',18)}</span><span class="row-main"><strong>${html(title)}</strong><small>${item.reason}</small></span>${icon('chevron',18)}</a>`
   }).join('')
-  return heading('Revision','Incorrect answers appear immediately. Correct answers return for review after seven days.') + `<div class="list">${rows || empty('No reviews due. Practice or study to build a revision list.')}</div>`
+  return link('← Practice','practice','back-link') + heading('Revision','Incorrect answers appear immediately. Correct answers return for review after seven days.') + `<div class="list">${rows || empty('No reviews due. Practice or study to build a revision list.')}</div>`
 }
 
 function dropdown(name, entries, value, label = '') {
@@ -414,7 +449,7 @@ function render(moveFocus = false) {
       interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
       settings:() => settings(path,p,pref)
     }
-    const active = ['lesson','check'].includes(page) ? 'learning' : Object.hasOwn(nav,page) ? page : 'dashboard'
+    const active = Object.hasOwn(navParent,page) ? navParent[page] : Object.hasOwn(nav,page) ? page : 'dashboard'
     root.innerHTML = `<div class="shell"><aside class="sidebar"><a class="brand-link" href="#dashboard">${brand}</a>
       <nav aria-label="Main navigation">${Object.entries(nav).map(([key,[title,symbol]]) => `<a class="nav-link ${key === active ? 'active' : ''}" href="#${key}" ${key === active ? 'aria-current="page"' : ''}>${icon(symbol,19)}<span>${title}</span></a>`).join('')}</nav>
       <div class="sidebar-footer"><span class="footer-icon">${icon('target',18)}</span><div><small>YOUR CAREER GOAL</small><strong>${html(path.role)}</strong></div></div>
@@ -502,6 +537,7 @@ root.addEventListener('click', event => {
   }
   if (type === 'project' && !p.projects.includes(id)) {p.projects.push(id); save(true)}
   if (type === 'csv') {download(id+'.csv',projects[id].data,'text/csv'); return}
+  if (type === 'sql-setup') {download('datapath-practice.sql',setupSql,'text/plain'); return}
   if (type === 'interview-reveal') expandedInterview = true
   if (type === 'interview-right' || type === 'interview-wrong') {
     const correct = type === 'interview-right'
