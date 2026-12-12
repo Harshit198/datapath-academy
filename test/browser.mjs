@@ -128,6 +128,27 @@ try {
   assert.ok(await unlocked('First Steps').isVisible())
   await desktop.reload()
   await unlocked('Perfect 10').waitFor()
+  const grandmaster = desktop.getByRole('article').filter({has:desktop.getByRole('heading',{name:'DataPath Grandmaster',exact:true})})
+  assert.ok(await grandmaster.getByText('Locked',{exact:true}).isVisible())
+  await desktop.evaluate(questionIds => {
+    const key = 'datapath-academy'
+    const state = JSON.parse(localStorage.getItem(key))
+    const p = state.progress
+    p.activity = Array.from({length:7},(_,i) => '2026-12-0'+(i+1))
+    p.interviews = Object.fromEntries(['sql','hr','quality'].map(id => [id,{correct:true,confidentEver:true,day:'2026-12-07',incorrect:0}]))
+    p.drills = Object.fromEntries(questionIds.map(id => [id,{right:1,wrong:0,lastCorrect:true,day:'2026-12-07'}]))
+    localStorage.setItem(key,JSON.stringify(state))
+  },Object.keys(questions))
+  await desktop.reload()
+  assert.equal(await grandmaster.getByRole('progressbar').getAttribute('value'),'8')
+  assert.ok(await grandmaster.getByText('Locked',{exact:true}).isVisible())
+  await nav('Projects').click()
+  await desktop.getByRole('link',{name:/E-commerce sales analysis/}).first().click()
+  await button('Mark project complete').click()
+  await nav('Achievements').click()
+  await grandmaster.getByText('Unlocked',{exact:true}).waitFor()
+  assert.equal(await grandmaster.getByRole('progressbar').getAttribute('value'),'9')
+
   await mobile.getByRole('navigation').getByRole('link',{name:'Achievements',exact:true}).click()
   await mobile.getByRole('heading',{name:'Achievements',exact:true}).waitFor()
   await mobile.getByRole('link',{name:'Work toward SQL Mastery'}).click()
