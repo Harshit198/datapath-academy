@@ -201,3 +201,17 @@ pre {overflow:auto;padding:12px;background:#f2f3ec;border-radius:8px}
   .grandmaster-steps {gap:3px}
   .grandmaster-steps svg {width:12px;height:12px}
 }
+
+.case-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.case-card {display:grid;grid-template-rows:auto auto auto 1fr auto auto;gap:9px;padding:17px}
+.case-card p {font-size:.88rem;color:var(--muted)}
+.case-card a {justify-self:start}
+.case-data {overflow:auto;border:1px solid var(--line);border-radius:9px}
+.case-data table {width:100%;border-collapse:collapse;text-align:left;font-size:.86rem}
+.case-data caption,.case-data th {font-weight:700;background:#edf1e8}
+.case-data caption {text-align:left;padding:10px 12px}
+.case-data th,.case-data td {padding:9px 12px;border-top:1px solid var(--line)}
+.case-data td {font-variant-numeric:tabular-nums}
+.case-work {margin:16px 0}
+.case-work form h2 {margin-bottom:13px}
+.case-work input[type=number] {width:min(100%,180px)}
