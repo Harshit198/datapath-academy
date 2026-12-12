@@ -1,3 +1,5 @@
+import {masteryTopics, masteryLevels, questions} from './questions.js'
+import {questionsAt, currentLevel, practiceTopics, dailyQuestions} from './mastery.js'
 import {roles, levels, coding, times, goals, timeLabel, lessons, skills, courses, projects, interview} from './catalog.js'
 import {STORAGE, defaults, load, restore, preferences, pathFor, streak, today, parseJob, customJobSkill, isCovered, revisions} from './core.js'
 
@@ -13,6 +15,7 @@ let jobNotice = ''
 let openSettings = new Set()
 let storageError = ''
 let answerMessage = ''
+let drillFeedback = null
 let studyRoute = ''
 let expandedInterview = false
 
@@ -120,8 +123,58 @@ function showLesson(id, path, p) {
     ${done && path.next ? link('Next path lesson '+icon('arrow',17),'lesson/'+path.next,'text-link') : ''}</div>`
 }
 
+function dailySession(path,p,day = today()) {
+  return p.daily?.day === day ? p.daily : {day,ids:dailyQuestions(path,p.drills,day),answers:{}}
+}
+
+function drillForm(id, mode, day = '') {
+  const item = questions[id]
+  return `<form class="card exercise" id="drill" data-id="${id}" data-mode="${mode}" data-day="${day}">
+    <fieldset><legend>${html(item.prompt)}</legend>
+    ${item.choices.map((choice,i) => `<label class="option"><input required type="radio" name="answer" value="${i}"><span>${html(choice)}</span></label>`).join('')}
+    </fieldset><button class="primary" type="submit">Check answer</button></form>`
+}
+
+function drillExplanation(id, answer) {
+  const item = questions[id]
+  return `<p><strong>${answer === item.answer ? 'Correct' : 'Correct answer · '+html(item.choices[item.answer])}</strong></p><p>${html(item.explanation)}</p>`
+}
+
+function drillResult(target) {
+  if (!drillFeedback || drillFeedback.route !== target) return ''
+  const {id,answer} = drillFeedback
+  return `<div class="card lesson-content" role="status" tabindex="-1">${drillExplanation(id,answer)}
+    ${action('Continue','drill-continue')}</div>`
+}
+
+function showDaily(path,p) {
+  const session = dailySession(path,p)
+  const id = session.ids.find(key => !Object.hasOwn(session.answers,key))
+  const answered = Object.keys(session.answers).length
+  const score = session.ids.filter(key => session.answers[key] === questions[key].answer).length
+  return `<div class="reading">${link('← Practice','practice','back-link')}${heading('Daily 10',answered+' of 10 answered')}
+    ${drillResult('practice/daily') || (id ? drillForm(id,'daily',session.day) : `<article class="card lesson-content">
+      <h2>Daily practice complete</h2><p>${score} of 10 correct. A new set is available tomorrow.</p>
+      ${session.ids.map(key => `<details><summary>${html(questions[key].prompt)}</summary>${drillExplanation(key,session.answers[key])}</details>`).join('')}
+    </article>`)}</div>`
+}
+
+function showMastery(topic,p) {
+  const unlocked = currentLevel(topic,p.drills)
+  const title = masteryTopics[topic].title+' mastery'
+  const feedback = drillResult('practice/mastery-'+topic)
+  const ids = questionsAt(topic,unlocked)
+  const queue = ids.filter(id => !p.drills[id]?.right)
+  queue.sort((a,b) => (p.drills[a]?.wrong || 0) - (p.drills[b]?.wrong || 0))
+  return `<div class="reading">${link('← Practice','practice','back-link')}${heading(title,'Answer each question correctly to unlock the next level.')}
+    <ol class="mastery-levels">${masteryLevels.map((label,i) => `<li><strong>${label}</strong><span>${i < unlocked ? 'Complete' : i === unlocked ? 'In progress' : 'Locked'}</span></li>`).join('')}</ol>
+    ${feedback || (queue.length ? drillForm(queue[0],topic) : '<p class="notice">All mastery levels complete. Keep reviewing in Daily 10.</p>')}</div>`
+}
+
 function practice(path,p,id) {
-  if (id && lessons[id]) {
+  if (id === 'daily') return showDaily(path,p)
+  if (id?.startsWith('mastery-') && Object.hasOwn(masteryTopics,id.slice(8))) return showMastery(id.slice(8),p)
+  if (id && Object.hasOwn(lessons,id)) {
     const item = lessons[id]
     return `<div class="reading">${link('← Practice','practice','back-link')}${heading(item.title,'Practice exercise')}
       <form class="card exercise" id="exercise" data-id="${id}">
@@ -132,9 +185,20 @@ function practice(path,p,id) {
       </form></div>`
   }
   const total = Object.values(p.attempts).reduce((out,item) => [out[0]+item.right,out[1]+item.right+item.wrong],[0,0])
+  for (const item of Object.values(p.drills)) {
+    total[0] += item.right
+    total[1] += item.right + item.wrong
+  }
+  const dailyCount = Object.keys(dailySession(path,p).answers).length
   const placement = state.preferences.level !== levels[0]
   return heading('Practice',`${total[0]} correct across ${total[1]} recorded attempts.`) +
-    `<section><h2>Recommended for your role</h2>${path.gaps.length ? `<p>Required topics without an exercise · ${path.gaps.map(key => html(skills[key].label)).join(', ')}.</p>` : ''}<div class="list">${lessonRows(path.practice,path,p,'practice') || empty('Explore exercises in the library.')}</div></section>
+    `<section class="card lesson-content"><h2>Daily 10</h2><p>Practice your current topic, revisit earlier material and review missed questions. ${dailyCount} of 10 answered today.</p>
+    ${link(dailyCount === 10 ? 'Review today’s answers' : dailyCount ? 'Continue Daily 10' : 'Start Daily 10','practice/daily')}</section>
+    <section><h2>Topic mastery</h2><div class="list">${practiceTopics(path).map(topic => {
+      const level = currentLevel(topic,p.drills)
+      return `<a class="list-row" href="#practice/mastery-${topic}"><span class="row-icon">${icon('target',18)}</span><span class="row-main"><strong>${masteryTopics[topic].title}</strong><small>${level} of 3 levels complete</small></span>${icon('chevron',18)}</a>`
+    }).join('')}</div></section>
+    <section><h2>Recommended for your role</h2>${path.gaps.length ? `<p>Required topics without an exercise · ${path.gaps.map(key => html(skills[key].label)).join(', ')}.</p>` : ''}<div class="list">${lessonRows(path.practice,path,p,'practice') || empty('Explore exercises in the library.')}</div></section>
     ${placement ? `<section><h2>Optional placement check</h2><p>Try these foundation questions to identify what to review. Placement leaves lesson completion to you.</p><div class="list">${lessonRows(path.practice.filter(key => lessons[key].prerequisites.length === 0).slice(0,4),path,p,'practice')}</div></section>` : ''}
     <details class="card"><summary>Complete practice library</summary><div class="list">${lessonRows(Object.keys(lessons),path,p,'practice')}</div></details>`
 }
@@ -216,7 +280,7 @@ function render(moveFocus = false) {
     const p = state.progress
     const path = pathFor(pref,p)
     const pages = {
-      dashboard:() => dashboard(path,p), learning:() => library(path,p,id), practice:() => practice(path,p,Object.hasOwn(lessons,id) ? id : ''),
+      dashboard:() => dashboard(path,p), learning:() => library(path,p,id), practice:() => practice(path,p,id),
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
       interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), revision:() => revisionPage(path,p),
       settings:() => settings(path,p,pref)
@@ -236,6 +300,7 @@ function render(moveFocus = false) {
 function route() {
   studyRoute = location.hash.slice(1) || 'dashboard'
   answerMessage = ''
+  drillFeedback = null
   expandedInterview = false
   if (!studyRoute.startsWith('settings')) openSettings = new Set()
   if (studyRoute === 'settings') jobReview = state.preferences?.job.map(item => ({...item})) || []
@@ -280,6 +345,11 @@ root.addEventListener('click', event => {
     return
   }
   const p = state.progress
+  if (type === 'drill-continue') {
+    drillFeedback = null
+    render(true)
+    return
+  }
   if (type === 'complete' && !p.completed.includes(id)) {p.completed.push(id); save(true)}
   if (type === 'bookmark') {
     p.bookmarks = p.bookmarks.includes(id) ? p.bookmarks.filter(key => key !== id) : [...p.bookmarks,id]
@@ -365,6 +435,32 @@ root.addEventListener('submit', event => {
       (removed.length ? 'No longer required · ' + removed.map(id => skills[id].label).join(', ') + '. ' : '') +
       (updated.next ? 'Next lesson · '+lessons[updated.next].title+'.' : 'You’re caught up on your path.')
     save()
+  }
+  if (form.id === 'drill') {
+    if (!data.has('answer')) return
+    const {id,mode,day} = form.dataset
+    const p = state.progress
+    const answer = Number(data.get('answer'))
+    if (!Object.hasOwn(questions,id) || !Number.isInteger(answer) || answer < 0 || answer >= questions[id].choices.length) return
+    const now = today()
+    if (mode === 'daily') {
+      const session = dailySession(pathFor(state.preferences,p),p,now)
+      const next = session.ids.find(key => !Object.hasOwn(session.answers,key))
+      if (day !== now || id !== next) {
+        render(true)
+        return
+      }
+      session.answers[id] = answer
+      p.daily = session
+    }
+    const correct = answer === questions[id].answer
+    const previous = p.drills[id] || {right:0,wrong:0}
+    p.drills[id] = {right:previous.right+Number(correct),wrong:previous.wrong+Number(!correct),lastCorrect:correct,day:now}
+    drillFeedback = {route:studyRoute,id,answer}
+    save(true)
+    render()
+    root.querySelector('.lesson-content[role="status"]')?.focus()
+    return
   }
   if (form.id === 'exercise') {
     if (!data.has('answer')) return

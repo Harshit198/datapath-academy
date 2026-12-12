@@ -82,7 +82,7 @@ test('time and goals use real lessons without granting completion', () => {
 
 test('normalizes invalid fields and migrates version 1 completion data', () => {
   const restored = restore({version:1,preferences:{role:'__proto__',time:'no'},progress:{completedLessons:['excel','bogus','excel'],bookmarks:['excel'],projects:['sales']}})
-  assert.equal(restored.version,2)
+  assert.equal(restored.version,3)
   assert.equal(restored.preferences.role,defaults.role)
   assert.equal(restored.preferences.time,defaults.time)
   assert.deepEqual(restored.progress.completed,['excel'])
@@ -115,4 +115,37 @@ test('backups round-trip practice, interview and activity and drive revision', (
   assert.equal(items[0].id,'sql')
   assert.ok(items.some(x => x.id === 'hr' && x.reason === 'Scheduled review'))
   assert.equal(streak(s.progress.activity,'2026-12-11'),2)
+})
+
+test('Daily 10 is repeatable, unique, rotates, and starts at unlocked levels', async () => {
+  const {dailyQuestions,currentLevel,questionsAt} = await import('../src/mastery.js')
+  const {questions} = await import('../src/questions.js')
+  const path = pathFor(pref('mis-executive'))
+  const day = '2026-12-12'
+  const first = dailyQuestions(path,{},day)
+  assert.equal(new Set(first).size,10)
+  assert.deepEqual(first,dailyQuestions(path,{},day))
+  assert.notDeepEqual(new Set(first),new Set(dailyQuestions(path,{},'2026-12-13')))
+  assert.ok(first.every(id => questions[id].level === 0))
+  assert.equal(first.filter(id => questions[id].topic === 'excel').length,5)
+  const drills = { [first[0]]:{right:0,lastCorrect:false} }
+  assert.equal(dailyQuestions(path,drills,day)[0],first[0])
+  assert.equal(currentLevel('excel',drills),0)
+  for (const id of questionsAt('excel',0)) drills[id] = {right:1,lastCorrect:true}
+  assert.equal(currentLevel('excel',drills),1)
+})
+
+test('mastery history and in-progress sets survive backup validation', async () => {
+  const {dailyQuestions} = await import('../src/mastery.js')
+  const s = newState()
+  const day = '2026-12-12'
+  const ids = dailyQuestions(pathFor(defaults),{},day)
+  s.progress.daily = {day,ids,answers:{[ids[0]]:1}}
+  s.progress.drills[ids[0]] = {day,right:0,wrong:1,lastCorrect:false}
+  assert.deepEqual(restore(JSON.stringify(s)),s)
+  s.progress.daily.answers[ids[1]] = -1
+  assert.deepEqual(restore(s).progress.daily.answers,{[ids[0]]:1})
+  const migrated = restore({version:2,progress:{completed:['excel']}})
+  assert.deepEqual(migrated.progress.completed,['excel'])
+  assert.deepEqual(migrated.progress.drills,{})
 })

@@ -1,3 +1,4 @@
+import {questions} from '../src/questions.js'
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {access} from 'node:fs/promises'
@@ -88,6 +89,38 @@ try {
   const imported = await mobile.evaluate(() => JSON.parse(localStorage.getItem('datapath-academy')))
   assert.equal(imported.preferences.role,'data-analyst')
   assert.deepEqual(imported.progress,backup.progress)
+  await nav('Practice').click()
+  await desktop.getByRole('link',{name:'Start Daily 10'}).click()
+  await title('Daily 10')
+  for (let i = 0; i < 10; i++) {
+    const form = desktop.locator('#drill')
+    const id = await form.getAttribute('data-id')
+    const item = questions[id]
+    await form.getByText(item.choices[item.answer],{exact:true}).click()
+    await button('Check answer').click()
+    await desktop.getByText(item.explanation,{exact:true}).waitFor()
+    if (i === 0) {
+      await desktop.reload()
+      await desktop.getByText('1 of 10 answered',{exact:true}).waitFor()
+      continue
+    }
+    await button('Continue').click()
+  }
+  await title('Daily practice complete')
+  assert.ok(await desktop.getByText('10 of 10 correct.',{exact:false}).isVisible())
+  await mobile.getByRole('navigation').getByRole('link',{name:'Practice',exact:true}).click()
+  await mobile.getByRole('link',{name:/Excel 0 of 3 levels/}).click()
+  await mobile.getByRole('heading',{name:'Excel mastery'}).waitFor()
+  for (let i = 0; i < 5; i++) {
+    const form = mobile.locator('#drill')
+    const id = await form.getAttribute('data-id')
+    const item = questions[id]
+    assert.equal(item.level,0)
+    await form.getByText(item.choices[item.answer],{exact:true}).click()
+    await mobile.getByRole('button',{name:'Check answer',exact:true}).click()
+    await mobile.getByRole('button',{name:'Continue',exact:true}).click()
+  }
+  assert.equal(questions[await mobile.locator('#drill').getAttribute('data-id')].level,1)
   assert.deepEqual(errors,[])
   console.log('Desktop and mobile flows passed.')
 } finally {

@@ -1,8 +1,9 @@
+import {questions} from './questions.js'
 import {roles, levels, coding, times, goals, skills, lessons, projects, interview} from './catalog.js'
 
 export const STORAGE = 'datapath-academy'
 export const defaults = {role:'data-analyst', level:levels[0], coding:coding[3], time:30, goal:goals[1], overrides:{}, job:[]}
-export const newState = () => ({version:2, preferences:null, progress:{completed:[], bookmarks:[], projects:[], attempts:{}, interviews:{}, activity:[]}})
+export const newState = () => ({version:3, preferences:null, progress:{completed:[], bookmarks:[], projects:[], attempts:{}, interviews:{}, activity:[], drills:{}, daily:null}})
 const priorities = ['Required','Recommended','Optional','Not prioritized']
 const record = value => value && typeof value === 'object' && !Array.isArray(value)
 const known = (object, key) => typeof key === 'string' && Object.hasOwn(object,key)
@@ -25,7 +26,7 @@ export function preferences(input) {
 
 export function restore(raw) {
   const input = typeof raw === 'string' ? JSON.parse(raw) : raw
-  if (!record(input) || ![1,2].includes(input.version) || !record(input.progress)) throw new Error('Unsupported or invalid backup.')
+  if (!record(input) || ![1,2,3].includes(input.version) || !record(input.progress)) throw new Error('Unsupported or invalid backup.')
   const p = input.progress
   const attempts = Object.fromEntries(Object.entries(record(p.attempts) ? p.attempts : {}).filter(([id,v]) =>
     known(lessons,id) && record(v) && counts(v.right) && counts(v.wrong) && typeof v.lastCorrect === 'boolean' && date(v.day)
@@ -33,10 +34,22 @@ export function restore(raw) {
   const interviews = Object.fromEntries(Object.entries(record(p.interviews) ? p.interviews : {}).filter(([id,v]) =>
     known(interview,id) && record(v) && typeof v.correct === 'boolean' && date(v.day)
   ).map(([id,v]) => [id,{correct:v.correct,day:v.day,incorrect:counts(v.incorrect) ? v.incorrect : Number(!v.correct)}]))
-  return {version:2,preferences:preferences(input.preferences),progress:{
+  const drills = Object.fromEntries(Object.entries(record(p.drills) ? p.drills : {}).filter(([id,v]) =>
+    known(questions,id) && record(v) && counts(v.right) && counts(v.wrong) && typeof v.lastCorrect === 'boolean' && date(v.day)
+  ).map(([id,v]) => [id,{right:v.right,wrong:v.wrong,lastCorrect:v.lastCorrect,day:v.day}]))
+  let daily = null
+  if (record(p.daily) && date(p.daily.day)) {
+    const ids = list(p.daily.ids,id => known(questions,id))
+    if (ids.length === 10) {
+      const answers = Object.fromEntries(ids.filter(id => Number.isInteger(p.daily.answers?.[id]) &&
+        p.daily.answers[id] >= 0 && p.daily.answers[id] < questions[id].choices.length).map(id => [id,p.daily.answers[id]]))
+      daily = {day:p.daily.day,ids,answers}
+    }
+  }
+  return {version:3,preferences:preferences(input.preferences),progress:{
     completed:list(p.completed ?? (input.version === 1 ? p.completedLessons : undefined), id => known(lessons,id)),
     bookmarks:list(p.bookmarks,id => known(lessons,id)), projects:list(p.projects,id => known(projects,id)),
-    attempts,interviews,activity:list(p.activity,date)
+    attempts,interviews,activity:list(p.activity,date),drills,daily
   }}
 }
 export function load(storage) {
