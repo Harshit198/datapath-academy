@@ -239,13 +239,19 @@ function achievementPage(progress) {
   const milestones = achievements(progress)
   const earned = milestones.filter(item => item.earned).length
   const complete = earned === milestones.length
+  const next = milestones.filter(item => !item.earned).sort((a,b) => b.value/b.target - a.value/a.target)[0]
   return heading('Achievements') +
     `<article class="card achievement-final ${complete ? 'earned' : ''}">
       <span class="achievement-final-icon">${icon('trophy',32)}</span>
       <div class="achievement-final-main">
         <div class="achievement-top"><h2>DataPath Grandmaster</h2><span class="achievement-status">${complete ? icon('check',16)+' Unlocked' : 'Locked'}</span></div>
         <p>${complete ? 'You earned every DataPath achievement.' : 'Earn every achievement below to unlock the collection trophy.'}</p>
-        <div class="achievement-progress"><progress max="${milestones.length}" value="${earned}" aria-label="DataPath Grandmaster progress"></progress><span>${earned}/${milestones.length}</span></div>
+        <div class="grandmaster-progress">
+          <progress class="sr-only" max="${milestones.length}" value="${earned}" aria-label="DataPath Grandmaster progress"></progress>
+          <span aria-hidden="true"><strong>${earned}</strong> of ${milestones.length} badges earned</span>
+          <ol class="grandmaster-steps" aria-hidden="true">${milestones.map(item => `<li class="${item.earned ? 'earned' : ''}" title="${html(item.title)}">${icon(item.earned ? 'check' : item.icon,16)}</li>`).join('')}</ol>
+        </div>
+        ${next ? link('Next badge · '+html(next.title)+' '+icon('arrow',16),next.destination,'text-link grandmaster-next') : ''}
       </div>
     </article>
     <div class="achievement-grid">${milestones.map(item => `<article class="card achievement ${item.earned ? 'earned' : ''}">
