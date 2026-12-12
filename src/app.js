@@ -1,3 +1,4 @@
+import {analystCases, caseAnswer} from './cases.js'
 import {achievements} from './achievements.js'
 import {masteryTopics, masteryLevels, questions} from './questions.js'
 import {questionsAt, currentLevel, practiceTopics, dailyQuestions, dailyScore} from './mastery.js'
@@ -17,6 +18,7 @@ let openSettings = new Set()
 let storageError = ''
 let answerMessage = ''
 let drillFeedback = null
+let caseFeedback = null
 let studyRoute = ''
 let expandedInterview = false
 
@@ -35,7 +37,7 @@ const icons = {
 const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name] || icons.book}"/></svg>`
 const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const brand = `<div class="brand"><span class="brand-icon">${icon('logo',22)}</span><span>DataPath<small>ACADEMY</small></span></div>`
-const nav = {dashboard:['Overview','home'], learning:['My Learning','book'], practice:['Practice','practice'], interview:['Interview Prep','interview'], projects:['Projects','projects'], revision:['Revision','review'], achievements:['Achievements','trophy'], settings:['Settings','settings']}
+const nav = {dashboard:['Overview','home'], learning:['My Learning','book'], practice:['Practice','practice'], interview:['Interview Prep','interview'], projects:['Projects','projects'], cases:['Case Lab','target'], revision:['Revision','review'], achievements:['Achievements','trophy'], settings:['Settings','settings']}
 const roleIcons = ['sign','screen','sign','screen','users','target','sign','screen','settings','screen','target']
 const onboarding = [
   ['role','What role are you aiming for?','Choose a career goal to shape your curriculum.',Object.entries(roles).map(([id, data],i) => [id,data[0],roleIcons[i]])],
@@ -197,6 +199,7 @@ function practice(path,p,id) {
   return heading('Practice',`${total[0]} correct across ${total[1]} recorded attempts.`) +
     `<section class="card lesson-content"><h2>Daily 10</h2><p>Practice your current topic, revisit earlier material and review missed questions. ${dailyCount} of 10 answered today.</p>
     ${link(dailyCount === 10 ? 'Review today’s answers' : dailyCount ? 'Continue Daily 10' : 'Start Daily 10','practice/daily')}</section>
+    <section class="card lesson-content"><h2>Case Lab</h2><p>Investigate a business problem and make a recommendation using the evidence.</p>${link('Explore analyst cases','cases','secondary')}</section>
     <section><h2>Topic mastery</h2><div class="list">${practiceTopics(path).map(topic => {
       const level = currentLevel(topic,p.drills)
       return `<a class="list-row" href="#practice/mastery-${topic}"><span class="row-icon">${icon('target',18)}</span><span class="row-main"><strong>${masteryTopics[topic].title}</strong><small>${level} of 3 levels complete</small></span>${icon('chevron',18)}</a>`
@@ -233,6 +236,58 @@ function projectPage(path,p,id) {
   return heading('Projects','Build portfolio work with guided briefs and starter data.') +
     `<section><h2>Recommended projects</h2><div class="list">${rows(path.recommendedProjects) || empty('Choose any project in the library.')}</div></section>
     <details class="card"><summary>Complete project library</summary><div class="list">${rows(Object.keys(projects))}</div></details>`
+}
+
+function caseResult(step, answer) {
+  const isMemo = step.type === 'memo'
+  const response = step.type === 'decision' ? step.choices[answer] : answer
+  const sampleLabel = isMemo ? 'Example response' : answer === step.correct ? 'Correct' : 'Here’s what to check'
+  return `<p><strong>Your response</strong> · ${html(response)}</p><p><strong>${sampleLabel}</strong></p><p>${html(step.explanation)}</p>`
+}
+
+function casesPage(progress,id) {
+  if (!Object.hasOwn(analystCases,id)) {
+    const complete = Object.entries(analystCases).filter(([key,item]) => progress.cases[key]?.length === item.steps.length).length
+    return heading('Case Lab','Work through realistic analyst assignments, from the first clue to the final recommendation.') +
+      `<div class="section-heading"><h2>${complete} of ${Object.keys(analystCases).length} cases complete</h2></div>
+      <div class="case-grid">${Object.entries(analystCases).map(([key,item]) => {
+        const solved = progress.cases[key]?.length || 0
+        return `<article class="card case-card"><div class="module-top"><span class="module-icon">${icon(item.icon,21)}</span><small>${item.time} min</small></div>
+          <small>${html(item.skill)}</small><h2>${html(item.title)}</h2><p>${html(item.brief)}</p>
+          <div class="achievement-progress"><progress max="${item.steps.length}" value="${solved}" aria-label="${html(item.title)} progress"></progress><span>${solved}/${item.steps.length}</span></div>
+          ${link(solved === item.steps.length ? 'Review case' : solved ? 'Resume case' : 'Open case','cases/'+key,solved ? 'secondary' : 'primary')}</article>`
+      }).join('')}</div>`
+  }
+  const item = analystCases[id]
+  const answers = progress.cases[id] || []
+  const index = answers.length
+  const step = item.steps[index]
+  const feedback = caseFeedback?.id === id && caseFeedback.index === index - 1
+  const input = step?.type === 'decision'
+    ? step.choices.map((choice,i) => `<label class="option"><input required type="radio" name="response" value="${i}"><span>${html(choice)}</span></label>`).join('')
+    : step?.type === 'calculation'
+      ? `<label for="case-response">Your answer (${html(step.unit)})</label><input id="case-response" name="response" type="number" inputmode="decimal" step="any" required>`
+      : '<label for="case-response">Your recommendation</label><textarea id="case-response" name="response" required maxlength="1200" rows="5"></textarea>'
+  const review = answers.slice(0,feedback ? -1 : answers.length).map((answer,i) =>
+    `<details class="card"><summary>${i+1}. ${html(item.steps[i].title)}</summary>${caseResult(item.steps[i],answer)}</details>`).join('')
+  return `<div class="reading">${link('← Case Lab','cases','back-link')}${heading(html(item.title),html(item.skill))}
+    <article class="card lesson-content"><h2>Your assignment</h2><p>${html(item.brief)}</p>
+      <div class="case-data" tabindex="0" role="region" aria-label="Case data"><table><caption>Case data · simulated records</caption>
+      <thead><tr>${item.columns.map(col => `<th scope="col">${html(col)}</th>`).join('')}</tr></thead>
+      <tbody>${item.rows.map(row => `<tr>${row.map(cell => `<td>${html(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    </article>
+    <section class="case-work">
+    ${feedback ? `<article class="card lesson-content" id="case-feedback" tabindex="-1">${caseResult(item.steps[index-1],answers[index-1])}
+      ${action(step ? 'Continue to next step' : 'Finish case','case-continue')}</article>`
+      : step ? `<form class="card exercise" id="case-form" data-id="${id}" data-step="${index}">
+        <h2>${index+1} of ${item.steps.length} · ${html(step.title)}</h2>
+        <fieldset><legend>${html(step.prompt)}</legend>${input}</fieldset>
+        <button class="primary" type="submit">${step.type === 'memo' ? 'Compare with example' : 'Check response'}</button>
+        <p role="status" class="feedback" id="case-error"></p></form>`
+      : `<article class="card lesson-content"><h2>Case complete</h2><p>${answers.filter((answer,i) => item.steps[i].type !== 'memo' && answer === item.steps[i].correct).length} of ${item.steps.filter(step => step.type !== 'memo').length} decisions and calculations correct. Expand a step below to review your response.</p>
+      ${item.workedSql ? `<details><summary>See the worked SQL</summary><pre><code>${html(item.workedSql)}</code></pre></details>` : ''}
+      ${link('Choose another case','cases')}</article>`}
+    </section>${review}</div>`
 }
 
 function achievementPage(progress) {
@@ -312,7 +367,7 @@ function render(moveFocus = false) {
     const pages = {
       dashboard:() => dashboard(path,p), learning:() => library(path,p,id), practice:() => practice(path,p,id),
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
-      interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
+      interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
       settings:() => settings(path,p,pref)
     }
     const active = page === 'lesson' ? 'learning' : Object.hasOwn(nav,page) ? page : 'dashboard'
@@ -331,6 +386,7 @@ function route() {
   studyRoute = location.hash.slice(1) || 'dashboard'
   answerMessage = ''
   drillFeedback = null
+  caseFeedback = null
   expandedInterview = false
   if (!studyRoute.startsWith('settings')) openSettings = new Set()
   if (studyRoute === 'settings') jobReview = state.preferences?.job.map(item => ({...item})) || []
@@ -375,6 +431,14 @@ root.addEventListener('click', event => {
     return
   }
   const p = state.progress
+  if (type === 'case-continue') {
+    caseFeedback = null
+    render()
+    const next = root.querySelector('.case-work h2')
+    next?.setAttribute('tabindex','-1')
+    next?.focus()
+    return
+  }
   if (type === 'drill-continue') {
     drillFeedback = null
     render(true)
@@ -465,6 +529,25 @@ root.addEventListener('submit', event => {
       (removed.length ? 'No longer required · ' + removed.map(id => skills[id].label).join(', ') + '. ' : '') +
       (updated.next ? 'Next lesson · '+lessons[updated.next].title+'.' : 'You’re caught up on your path.')
     save()
+  }
+  if (form.id === 'case-form') {
+    const id = form.dataset.id
+    const p = state.progress
+    const answers = p.cases[id] || []
+    const index = answers.length
+    const step = Object.hasOwn(analystCases,id) && analystCases[id].steps[index]
+    if (!step || Number(form.dataset.step) !== index) return
+    const response = caseAnswer(step,data.get('response'))
+    if (response === null) {
+      root.querySelector('#case-error').textContent = 'Enter a response to continue.'
+      return
+    }
+    p.cases[id] = [...answers,response]
+    caseFeedback = {id,index}
+    save(true)
+    render()
+    root.querySelector('#case-feedback')?.focus()
+    return
   }
   if (form.id === 'drill') {
     if (!data.has('answer')) return

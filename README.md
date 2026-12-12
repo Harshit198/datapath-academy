@@ -21,7 +21,7 @@ Netlify can build the static app with the checked-in `netlify.toml` configuratio
 - `src/catalog.js` defines 11 career choices, the skill dictionary, six courses, 16 lessons and checks, eight interview questions and four guided projects. Stable IDs are shared across roles and activities. Role defaults are editable product configuration and vary from actual job requirements.
 - `src/core.js` assigns priorities, promotes prerequisites, orders eligible lessons, budgets sessions, calculates required-lesson completion and derives revision from actual answers. A seven-day interval applies after a correct answer. Incorrect latest answers become due immediately. Formulas, SQL, DAX and general-purpose programming have separate catalog entries.
 - `src/app.js` renders onboarding, path overview, the library, activities and settings. Career settings recalculate additions, removals and the next lesson without deleting activity. Placement uses an optional set of foundation questions and never grants completion.
-- Version 4 local storage uses the key `datapath-academy`. A defined version 1 import shape uses the same envelope and accepts `progress.completedLessons`. Versions 1 through 3 migrate without losing existing lesson and practice progress. Import validates IDs and record types. This compatibility fixture represents a documented format, since no previous app existed. Import is a confirmed replace operation. Files remain on-device. Export before clearing browser storage or switching devices.
+- Version 5 local storage uses the key `datapath-academy`. A defined version 1 import shape uses the same envelope and accepts `progress.completedLessons`. Versions 1 through 4 migrate without losing existing lesson and practice progress. Import validates IDs and record types. This compatibility fixture represents a documented format, since no previous app existed. Import is a confirmed replace operation. Files remain on-device. Export before clearing browser storage or switching devices.
 - Job descriptions stay in memory. Saved preferences retain only the reviewed matches and corrections. Matching uses aliases and section cues. It can miss unlisted terms, negation, merged requirements and nuanced priorities. Unknown skills can be added during review and appear as “Not currently covered.”
 - Path progress measures completed required lessons for the active configuration. Individual course progress, recorded practice accuracy, interview self-assessment and overall activity are separate. Optional lessons do not lower required-path completion. Coverage and completion are not employability predictions.
 
@@ -34,6 +34,10 @@ Daily 10 draws from the learner’s unlocked levels. It prioritizes up to two mi
 ## Achievements
 
 Milestones derive from local lesson completions, mastery, activity, interview outcomes, projects and the best completed Daily 10 score. The best score is saved across days. Migration can recover a perfect score from the last Daily 10 stored by version 3. Earlier daily sets were not retained. Progress and milestones transfer with a DataPath backup.
+
+## Case Lab
+
+Six four-step cases give learners simulated business data and an assignment. The cases cover SQL filtering and joins, weighted KPIs, inventory, reporting quality and campaign analysis. Decisions and calculations have answer checks and explanations. Written recommendations have an example for self-review. SQL examples are walkthroughs. Case responses, including written notes, stay in the browser and transfer with a DataPath backup.
 
 ## Content limits
 

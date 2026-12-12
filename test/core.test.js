@@ -82,7 +82,7 @@ test('time and goals use real lessons without granting completion', () => {
 
 test('normalizes invalid fields and migrates version 1 completion data', () => {
   const restored = restore({version:1,preferences:{role:'__proto__',time:'no'},progress:{completedLessons:['excel','bogus','excel'],bookmarks:['excel'],projects:['sales']}})
-  assert.equal(restored.version,4)
+  assert.equal(restored.version,5)
   assert.equal(restored.preferences.role,defaults.role)
   assert.equal(restored.preferences.time,defaults.time)
   assert.deepEqual(restored.progress.completed,['excel'])
@@ -181,4 +181,17 @@ test('last completed Daily 10 in a version 3 backup earns a persistent badge', a
   assert.equal(restore(JSON.stringify(state)).progress.bestDailyScore,10)
   delete answers[ids[0]]
   assert.equal(restore({version:3,progress:{daily:{day,ids,answers}}}).progress.bestDailyScore,0)
+})
+
+test('case progress preserves typed answers and stops at invalid imported steps', async () => {
+  const {caseAnswer,analystCases} = await import('../src/cases.js')
+  const [,numeric,,written] = analystCases['missing-revenue'].steps
+  assert.equal(caseAnswer(numeric,' 400 '),400)
+  assert.equal(caseAnswer(numeric,'0x190'),null)
+  assert.equal(caseAnswer(written,'  Here is the cause.  '),'Here is the cause.')
+  assert.equal(caseAnswer(written,'   '),null)
+  const state = restore({version:4,progress:{completed:['excel'],cases:{'missing-revenue':[1,'400',2,'Example'],stockout:[8,5],unknown:[0]}}})
+  assert.deepEqual(state.progress.completed,['excel'])
+  assert.deepEqual(state.progress.cases,{'missing-revenue':[1,400,2,'Example']})
+  assert.deepEqual(restore(JSON.stringify(state)),state)
 })
