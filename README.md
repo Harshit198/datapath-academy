@@ -29,7 +29,7 @@ Netlify can build the static app with the checked-in `netlify.toml` configuratio
 
 Course contents list the sections and practice exercise for each topic. Each lesson includes named sections, a worked example and a three-question topic check. A learner must answer every question correctly to complete the topic. A second miss on one question locks the check until the learner returns to that lesson and selects Retake topic check. A retake starts at the first question. The app saves the current question, missed attempt count and review state across reloads. Older completion records carry over. Standalone practice exercises remain available for review.
 
-The SQL course progresses from filtering and aggregation to joins, common table expressions and window functions. The three new topics include prerequisite links, worked examples and their own questions.
+The SQL course progresses from filtering and aggregation to joins, common table expressions and window functions. The four topics use one downloadable SQLite dataset. Each SQL lab includes a worked query, an independent exercise, and a revealable solution with expected output. Run the script and queries in a local SQLite client. The browser displays the labs.
 
 ## Daily practice and topic mastery
 

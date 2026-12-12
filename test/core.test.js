@@ -228,3 +228,18 @@ test('lesson checks persist a two-miss lock and pass only after every question',
     assert.equal(result.passed,index === 2)
   }
 })
+
+test('SQL lab queries and challenge solutions return their documented results', async () => {
+  const {DatabaseSync} = await import('node:sqlite')
+  const {setupSql,sqlLabs} = await import('../src/sql-labs.js')
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec(setupSql)
+    for (const [id,lab] of Object.entries(sqlLabs)) {
+      assert.deepEqual(db.prepare(lab.query).all().map(Object.values),lab.results,id+' worked query')
+      assert.deepEqual(db.prepare(lab.solution).all().map(Object.values),lab.expected,id+' challenge')
+    }
+  } finally {
+    db.close()
+  }
+})

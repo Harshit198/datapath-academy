@@ -224,3 +224,9 @@ pre {overflow:auto;padding:12px;background:#f2f3ec;border-radius:8px}
 .lesson-assessment {margin-top:14px}
 #lesson-check h2 {margin-bottom:5px}
 #lesson-check .check-attempts {margin-bottom:14px}
+
+.sql-lab {margin:14px 0}
+.sql-lab pre {margin:8px 0}
+.sql-lab h3 {margin-top:15px}
+.sql-setup {padding:10px 12px;border:1px solid var(--line);border-radius:8px}
+.sql-setup p {margin:7px 0}
