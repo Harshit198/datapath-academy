@@ -71,20 +71,20 @@ test('optional exclusions remove recommendations while the catalog remains acces
   assert.equal(pathFor(pref('mis-executive',{overrides:{sql:'exclude'}})).lessonPriority.has('sql'),false)
 })
 
-test('time and goals use real lessons without granting completion', () => {
+test('optional lesson sessions fit the fixed hour without granting completion', () => {
   const p = newState().progress
-  const longer = pathFor(pref('data-analyst',{time:120,goal:goals[4]}),p)
-  const shorter = pathFor(pref('data-analyst',{time:30,goal:goals[4]}),p)
-  assert.ok(longer.session.length > shorter.session.length)
-  assert.equal(longer.completed,0)
+  const result = pathFor(pref('data-analyst',{goal:goals[4]}),p)
+  assert.ok(result.session.length > 0)
+  assert.ok(result.session.reduce((minutes,id) => minutes+lessons[id].minutes,0) <= 60)
+  assert.equal(result.completed,0)
   assert.deepEqual(p.completed,[])
 })
 
 test('normalizes invalid fields and migrates version 1 completion data', () => {
   const restored = restore({version:1,preferences:{role:'__proto__',time:'no'},progress:{completedLessons:['excel','bogus','excel'],bookmarks:['excel'],projects:['sales']}})
-  assert.equal(restored.version,6)
+  assert.equal(restored.version,7)
   assert.equal(restored.preferences.role,defaults.role)
-  assert.equal(restored.preferences.time,defaults.time)
+  assert.equal(Object.hasOwn(restored.preferences,'time'),false)
   assert.deepEqual(restored.progress.completed,['excel'])
   assert.deepEqual(restored.progress.bookmarks,['excel'])
   assert.deepEqual(restored.progress.projects,['sales'])
@@ -263,4 +263,33 @@ test('topic practice has independent prompts and adapts after a right or wrong a
   const recovered = updatePractice(missed,1,true,day)
   const state = restore({version:6,progress:{attempts:{excel:recovered}}})
   assert.equal(state.progress.attempts.excel.difficulty,2)
+})
+
+test('the 50-day journey has ten complete phases and only unlocks in order', async () => {
+  const {journeyDays,journeyPhases,nextJourneyDay,submitJourneyDay,studySessionMinutes} = await import('../src/journey.js')
+  assert.equal(journeyDays.length,50)
+  assert.equal(studySessionMinutes*journeyDays.length,3000)
+  assert.equal(journeyPhases.length,10)
+  assert.ok(journeyPhases.every(phase => phase.days.length === 5 && phase.csv.split('\n').length >= 5))
+  assert.equal(new Set(journeyDays.map(item => item.title)).size,50)
+  assert.ok(journeyDays.every(item => item.tasks.length === 3 && Number.isFinite(item.answer)))
+  for (const day of journeyDays.filter(item => item.resource.startsWith('lesson/'))) assert.ok(lessons[day.resource.slice(7)])
+  const p = newState().progress
+  const notes = 'I checked the total and reconciled the source.'
+  assert.equal(nextJourneyDay(p.journey).number,1)
+  assert.ok(submitJourneyDay(p.journey,2,'3',notes).error)
+  assert.ok(submitJourneyDay(p.journey,1,'8',notes).error)
+  assert.ok(submitJourneyDay(p.journey,1,'7',' ').error)
+  for (const item of journeyDays) {
+    const answer = submitJourneyDay(p.journey,item.number,String(item.answer),notes)
+    assert.equal(answer.notes,notes)
+    p.journey[item.number] = answer.notes
+  }
+  assert.equal(nextJourneyDay(p.journey),undefined)
+  const migrated = restore({version:6,preferences:{role:'data-analyst',time:120},progress:{completed:['excel']}})
+  assert.deepEqual(migrated.progress.completed,['excel'])
+  assert.deepEqual(migrated.progress.journey,{})
+  assert.equal(Object.hasOwn(migrated.preferences,'time'),false)
+  assert.deepEqual(restore({version:7,progress:{journey:{1:notes,3:notes}}}).progress.journey,{1:notes})
+  assert.equal(Object.keys(restore({version:7,progress:p}).progress.journey).length,50)
 })

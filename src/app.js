@@ -1,3 +1,4 @@
+import {journeyDays, journeyPhases, nextJourneyDay, submitJourneyDay} from './journey.js'
 import {handsOn, salesRows, salesCsv, matchesLabResult} from './hands-on.js'
 import {difficultyLabels, practiceQuestion, updatePractice} from './adaptive-practice.js'
 import {setupSql, sqlLabs} from './sql-labs.js'
@@ -7,7 +8,7 @@ import {analystCases, caseAnswer} from './cases.js'
 import {achievements} from './achievements.js'
 import {masteryTopics, masteryLevels, questions} from './questions.js'
 import {questionsAt, currentLevel, practiceTopics, dailyQuestions, dailyScore} from './mastery.js'
-import {roles, levels, coding, times, goals, timeLabel, lessons, skills, courses, projects, interview} from './catalog.js'
+import {roles, levels, coding, goals, lessons, skills, courses, projects, interview} from './catalog.js'
 import {STORAGE, defaults, load, restore, preferences, pathFor, streak, today, parseJob, customJobSkill, isCovered, revisions} from './core.js'
 
 const root = document.querySelector('#app')
@@ -45,13 +46,12 @@ const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox
 const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const brand = `<div class="brand"><span class="brand-icon">${icon('logo',22)}</span><span>DataPath<small>ACADEMY</small></span></div>`
 const nav = {dashboard:['Home','home'], learning:['My Learning','book'], practice:['Practice','practice'], achievements:['Progress','trophy'], settings:['Settings','settings']}
-const navParent = {lesson:'learning', check:'learning', projects:'learning', labs:'practice', cases:'practice', interview:'practice', revision:'practice'}
+const navParent = {journey:'learning', lesson:'learning', check:'learning', projects:'learning', labs:'practice', cases:'practice', interview:'practice', revision:'practice'}
 const roleIcons = ['sign','screen','sign','screen','users','target','sign','screen','settings','screen','target']
 const onboarding = [
   ['role','What role are you aiming for?','Choose a career goal to shape your curriculum.',Object.entries(roles).map(([id, data],i) => [id,data[0],roleIcons[i]])],
   ['level','What’s your current skill level?','We’ll use this to order your lessons and suggest a placement check.',levels.map(v => [v,v,'sign'])],
   ['coding','How do you feel about coding?','Excel formulas, SQL, DAX and programming are different skills. Avoiding programming can limit eligibility for some roles.',coding.map(v => [v,v,'code'])],
-  ['time','How much time can you study each day?','We’ll suggest a lesson sequence that fits your study time.',times.map(v => [v,timeLabel(v),'time'])],
   ['goal','What would you like to achieve?','Choose the goal that matters most right now.',goals.map(v => [v,v,'target'])]
 ]
 const action = (label, data, css = 'primary', extra = '') => `<button type="button" class="${css}" data-action="${data}" ${extra}>${label}</button>`
@@ -63,20 +63,21 @@ function wizard() {
   const [field, title, description, options] = onboarding[step]
   return `<div class="onboard"><header class="onboard-head">${brand}${action('Skip setup','skip','quiet')}</header>
     <main id="main" class="onboard-main" tabindex="-1">
-      <div class="onboard-meta"><span>YOUR LEARNING PATH</span><span>Step ${step+1} of 5</span></div>
-      <div class="steps" role="progressbar" aria-label="Setup progress" aria-valuenow="${step+1}" aria-valuemin="1" aria-valuemax="5">${onboarding.map((_,i) => `<span class="${i <= step ? 'filled' : ''}"></span>`).join('')}</div>
+      <div class="onboard-meta"><span>YOUR LEARNING PATH</span><span>Step ${step+1} of ${onboarding.length}</span></div>
+      <div class="steps" role="progressbar" aria-label="Setup progress" aria-valuenow="${step+1}" aria-valuemin="1" aria-valuemax="${onboarding.length}">${onboarding.map((_,i) => `<span class="${i <= step ? 'filled' : ''}"></span>`).join('')}</div>
       ${heading(title,description)}
       <fieldset class="options ${step === 0 ? 'role-options' : ''}"><legend class="sr-only">${title}</legend>
         ${options.map(([id,label,symbol]) => `<label class="option"><input type="radio" name="onboarding" value="${html(id)}" ${selected && draft[field] === id ? 'checked' : ''}><span class="option-icon">${icon(symbol,19)}</span><span>${html(label)}</span><span class="radio-mark"></span></label>`).join('')}
       </fieldset>
-      <footer class="wizard-footer">${step ? action('Back','back','quiet') : '<span></span>'}${action((step === 4 ? 'Build my learning path' : 'Continue') + icon('arrow',17),'next','primary',selected ? '' : 'disabled')}</footer>
+      <footer class="wizard-footer">${step ? action('Back','back','quiet') : '<span></span>'}${action((step === onboarding.length - 1 ? 'Build my learning path' : 'Continue') + icon('arrow',17),'next','primary',selected ? '' : 'disabled')}</footer>
       ${storageError ? `<p role="alert">${html(storageError)}</p>` : ''}
     </main></div>`
 }
 
 function dashboard(path, p) {
-  const next = path.next && lessons[path.next]
-  const percent = path.requiredLessons.length ? Math.round(100 * path.completed / path.requiredLessons.length) : 0
+  const next = nextJourneyDay(p.journey)
+  const completed = Object.keys(p.journey).length
+  const percent = Math.round(100 * completed / journeyDays.length)
   const modules = Object.entries(courses).map(([id,title]) => {
     const entries = path.order.filter(key => lessons[key].course === id && path.practice.includes(key))
     return [id,title,entries]
@@ -85,22 +86,83 @@ function dashboard(path, p) {
     <div class="streak">${icon('flame',21)} <strong>${streak(p.activity)}</strong> day streak</div></div>
     <section class="overview-grid" aria-label="Learning overview">
       <article class="resume"><div class="resume-content">
-        <div class="eyebrow">UP NEXT</div><h2>${next ? html(next.title) : 'You’re caught up'}</h2>
-        ${next ? `<p>${html(courses[next.course])} <span aria-hidden="true">·</span> ${next.minutes} min</p>
-        ${link('Continue learning '+icon('arrow',18),'lesson/'+path.next,'primary resume-button')}` : '<p>Explore more in My Learning.</p>'}
+        <div class="eyebrow">50-DAY ANALYST JOURNEY</div><h2>${next ? html(next.title) : 'Journey complete'}</h2>
+        ${next ? `<p>Day ${next.number} of ${journeyDays.length} · One hour</p>
+        ${link((completed ? 'Continue with Day ' : 'Start Day ')+next.number+' '+icon('arrow',18),'journey/'+next.number,'primary resume-button')}`
+        : link('Review your journey','journey','primary resume-button')}
       </div><div class="resume-decoration" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></article>
       <article class="progress-card"><div class="progress-icon">${icon('sign',22)}</div><h2>Path progress</h2>
-        <strong class="percent">${percent}%</strong><progress max="100" value="${percent}" aria-label="Required path completion"></progress>
-        <p>${path.completed} of ${path.requiredLessons.length} required lessons complete</p>
+        <strong class="percent">${percent}%</strong><progress max="100" value="${percent}" aria-label="50-day journey completion"></progress>
+        <p>${completed} of ${journeyDays.length} days complete</p>
       </article>
     </section>
-    <section><div class="section-heading"><h2>Your learning modules</h2></div>
+    <section><div class="section-heading"><h2>Courses for your role</h2></div>
       <div class="module-grid">${modules.map(([id,title,ids]) => {
         const done = ids.filter(key => p.completed.includes(key)).length
         return `<a class="module card" href="#learning/${id}"><div class="module-top"><span class="module-icon ${id}">${icon(({spreadsheet:'sign',database:'code',bi:'screen',business:'users'})[id] || 'book')}</span>${icon('chevron',18)}</div>
           <h3>${html(title)}</h3><p>${done} of ${ids.length} path lessons complete</p><progress max="${ids.length}" value="${done}" aria-label="${html(title)} path lessons completed"></progress></a>`
       }).join('')}</div>
     </section>`
+}
+
+function journeyPage(p,id) {
+  const next = nextJourneyDay(p.journey)
+  const completed = Object.keys(p.journey).length
+  const item = /^[1-9]\d?$/.test(id ?? '') ? journeyDays[Number(id)-1] : undefined
+  if (!item) {
+    return heading('50-day analyst journey','One hour a day · 50 hours planned') +
+      `<section class="card lesson-content"><h2>${completed} of ${journeyDays.length} days complete</h2>
+        <progress max="${journeyDays.length}" value="${completed}" aria-label="Journey progress"></progress>
+        ${next ? link('Start Day '+next.number+' '+icon('arrow',17),'journey/'+next.number) : '<p>Your capstone is complete. Review your work below.</p>'}</section>
+      <section><h2>Journey outline</h2>
+      ${journeyPhases.map((chapter,i) => {
+        const days = journeyDays.filter(day => day.phaseIndex === i)
+        const start = days[0].number
+        const end = days.at(-1).number
+        return `<details class="card journey-chapter" ${next?.phaseIndex === i ? 'open' : ''}>
+          <summary><span>${html(chapter.title)}</span><small>Days ${start}–${end}</small></summary>
+          <ol class="journey-days" start="${start}">${days.map(day => {
+            const done = Object.hasOwn(p.journey,day.number)
+            const current = day.number === next?.number
+            const label = 'Day '+day.number+' · '+html(day.title)
+            return `<li>${done || current ? link(label,'journey/'+day.number,'text-link') : `<span>${label}</span>`}
+              <small>${done ? 'Complete' : current ? 'Ready' : 'Locked'}</small></li>`
+          }).join('')}</ol>
+        </details>`
+      }).join('')}</section>`
+  }
+  const chapter = journeyPhases[item.phaseIndex]
+  const saved = p.journey[item.number]
+  const back = link('← 50-day journey','journey','back-link')
+  if (!saved && next?.number !== item.number) {
+    return `<div class="reading">${back}${heading('Day '+item.number+' · '+html(item.title))}
+      <p class="notice">Complete the previous days to unlock this assignment.</p>
+      ${next ? link('Go to Day '+next.number,'journey/'+next.number) : ''}</div>`
+  }
+  return `<div class="reading">${back}${heading(html(item.title),'Day '+item.number+' of '+journeyDays.length+' · 60 minutes')}
+    <section class="card lesson-content"><h2>Your brief <small>10 min</small></h2>
+      <p>${html(item.brief)}</p>
+      ${link('Open supporting lesson or activity',item.resource,'secondary')}
+      <details class="journey-data"><summary>View practice data</summary>
+        <pre>${html(chapter.csv)}</pre>${action('Download CSV','journey-csv:'+item.phaseIndex,'secondary')}
+      </details>
+    </section>
+    <section class="card lesson-content"><h2>Build something <small>35 min</small></h2>
+      <ol>${item.tasks.map(task => `<li>${html(task)}</li>`).join('')}</ol>
+    </section>
+    ${saved ? `<section class="card lesson-content"><h2>Day ${item.number} complete</h2><p>${html(item.explanation)}</p>
+      <h3>Your notes</h3><p class="journey-notes">${html(saved)}</p>
+      ${item.number < journeyDays.length ? link('Go to Day '+(item.number+1),'journey/'+(item.number+1)) : link('Review the full journey','journey')}
+    </section>` : `<form class="card lesson-content journey-check" id="journey-form" data-day="${item.number}">
+      <h2>Verify and reflect <small>15 min</small></h2>
+      <label for="journey-answer">${html(item.question)}</label>
+      <input id="journey-answer" name="answer" type="number" step="any" inputmode="decimal" required>
+      <label for="journey-notes">What did you build or verify?</label>
+      <textarea id="journey-notes" name="notes" rows="4" minlength="15" maxlength="1500" placeholder="Record your result, a control you ran, or a decision you made." required></textarea>
+      <button class="primary" type="submit">Check and finish day</button>
+      <p class="feedback" id="journey-feedback" role="status"></p>
+    </form>`}
+  </div>`
 }
 
 function lessonRows(ids, path, p, route = 'lesson') {
@@ -122,8 +184,9 @@ function library(path, p, course) {
       <details><summary>What you’ll cover</summary><ul>${material[id].headings.map(title => `<li>${html(title)}</li>`).join('')}</ul></details>
       ${link('Practice exercise','practice/'+id,'text-link')}
     </li>`).join('')}</ol></section>`
-  return heading('My Learning','Follow your path or explore the complete course library.') +
-    `<section><h2>Next study session</h2><div class="list">${lessonRows(path.session,path,p) || empty('You’re caught up on required and recommended lessons.')}</div></section>
+  return heading('My Learning') +
+    `<section class="card lesson-content"><h2>50-day analyst journey</h2><p>${Object.keys(p.journey).length} of ${journeyDays.length} days complete</p>${link('View full journey','journey')}</section>
+    <details class="card"><summary>Recommended lessons for your role</summary><div class="list">${lessonRows(path.session,path,p) || empty('You’re caught up on required and recommended lessons.')}</div></details>
     <section><h2>Course library</h2><div class="list">${Object.entries(courses).map(([id,title]) => `<a class="list-row" href="#learning/${id}"><span class="row-icon">${icon('book',18)}</span><span class="row-main"><strong>${html(title)}</strong><small>${byCourse(id).filter(key => p.completed.includes(key)).length} of ${byCourse(id).length} lessons complete</small></span>${icon('chevron',18)}</a>`).join('')}</div></section>
     <section><h2>Apply what you’ve learned</h2>${link('Projects','projects','secondary')}</section>
     ${p.bookmarks.length ? `<section><h2>Bookmarks</h2><div class="list">${lessonRows(p.bookmarks,path,p)}</div></section>` : ''}`
@@ -487,7 +550,7 @@ function dropdown(name, entries, value, label = '') {
 function settings(path,p,pref) {
   return heading('Settings','Manage your career goal, learning preferences and local data.') +
     `<section class="card settings"><h2>Career goal</h2><form id="preferences" class="form-grid">
-      ${onboarding.map(([name, , , opts]) => `<label>${({role:'Change role',level:'Skill level',coding:'Coding preference',time:'Daily study time',goal:'Preparation goal'})[name]}${dropdown(name,opts,pref[name])}</label>`).join('')}
+      ${onboarding.map(([name, , , opts]) => `<label>${({role:'Change role',level:'Skill level',coding:'Coding preference',goal:'Preparation goal'})[name]}${dropdown(name,opts,pref[name])}</label>`).join('')}
       <button type="submit" class="primary">Save preferences</button></form>
       <p role="status">${html(roleNotice)}</p></section>
     <details class="card" ${studyRoute === 'settings/job' || openSettings.has('job') ? 'open' : ''}><summary>Customize with a Job Description</summary>
@@ -521,7 +584,7 @@ function render(moveFocus = false) {
     const p = state.progress
     const path = pathFor(pref,p)
     const pages = {
-      dashboard:() => dashboard(path,p), learning:() => library(path,p,id), practice:() => practice(path,p,id),
+      dashboard:() => dashboard(path,p), journey:() => journeyPage(p,id), learning:() => library(path,p,id), practice:() => practice(path,p,id),
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
       check:() => Object.hasOwn(lessons,id) ? showLessonCheck(id,p) : library(path,p),
       interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), labs:() => labPage(id,Number(subroute || 1)), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
@@ -621,6 +684,11 @@ root.addEventListener('click', event => {
     save()
   }
   if (type === 'project' && !p.projects.includes(id)) {p.projects.push(id); save(true)}
+  if (type === 'journey-csv' && journeyPhases[id]) {
+    const chapter = journeyPhases[id]
+    download(chapter.file,chapter.csv,'text/csv')
+    return
+  }
   if (type === 'csv') {download(id+'.csv',projects[id].data,'text/csv'); return}
   if (type === 'sql-setup') {download('datapath-practice.sql',setupSql,'text/plain'); return}
   if (type === 'interview-reveal') expandedInterview = true
@@ -649,7 +717,7 @@ root.addEventListener('click', event => {
 root.addEventListener('change', async event => {
   const input = event.target
   if (input.name === 'onboarding') {
-    draft[onboarding[step][0]] = step === 3 ? Number(input.value) : input.value
+    draft[onboarding[step][0]] = input.value
     ;(draft.answered ??= {})[step] = true
     selected = true
     root.querySelector('[data-action="next"]').disabled = false
@@ -692,7 +760,7 @@ root.addEventListener('submit', event => {
   const data = new FormData(form)
   if (form.id === 'preferences') {
     const previous = pathFor(state.preferences,state.progress)
-    for (const [field,value] of data) state.preferences[field] = field === 'time' ? Number(value) : value
+    for (const [field,value] of data) state.preferences[field] = value
     const updated = pathFor(state.preferences,state.progress)
     const additions = Object.keys(skills).filter(id => updated.flags[id] === 'Required' && previous.flags[id] !== 'Required')
     const removed = Object.keys(skills).filter(id => previous.flags[id] === 'Required' && updated.flags[id] !== 'Required')
@@ -701,6 +769,18 @@ root.addEventListener('submit', event => {
       (removed.length ? 'No longer required · ' + removed.map(id => skills[id].label).join(', ') + '. ' : '') +
       (updated.next ? 'Next lesson · '+lessons[updated.next].title+'.' : 'You’re caught up on your path.')
     save()
+  }
+  if (form.id === 'journey-form') {
+    const number = Number(form.dataset.day)
+    const result = submitJourneyDay(state.progress.journey,number,data.get('answer'),data.get('notes'))
+    if (result.error) {
+      root.querySelector('#journey-feedback').textContent = result.error
+      return
+    }
+    state.progress.journey[number] = result.notes
+    save(true)
+    render(true)
+    return
   }
   if (form.id === 'lesson-check') {
     const id = form.dataset.id

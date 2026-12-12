@@ -1,12 +1,13 @@
+import {restoreJourney, studySessionMinutes} from './journey.js'
 import {restoreChecks} from './lesson-check.js'
 import {restoreCases} from './cases.js'
 import {dailyScore} from './mastery.js'
 import {questions} from './questions.js'
-import {roles, levels, coding, times, goals, skills, lessons, projects, interview} from './catalog.js'
+import {roles, levels, coding, goals, skills, lessons, projects, interview} from './catalog.js'
 
 export const STORAGE = 'datapath-academy'
-export const defaults = {role:'data-analyst', level:levels[0], coding:coding[3], time:30, goal:goals[1], overrides:{}, job:[]}
-export const newState = () => ({version:6, preferences:null, progress:{completed:[], bookmarks:[], projects:[], attempts:{}, interviews:{}, activity:[], drills:{}, daily:null, bestDailyScore:0, cases:{}, lessonChecks:{}}})
+export const defaults = {role:'data-analyst', level:levels[0], coding:coding[3], goal:goals[1], overrides:{}, job:[]}
+export const newState = () => ({version:7, preferences:null, progress:{completed:[], bookmarks:[], projects:[], attempts:{}, interviews:{}, activity:[], drills:{}, daily:null, bestDailyScore:0, cases:{}, lessonChecks:{}, journey:{}}})
 const priorities = ['Required','Recommended','Optional','Not prioritized']
 const record = value => value && typeof value === 'object' && !Array.isArray(value)
 const known = (object, key) => typeof key === 'string' && Object.hasOwn(object,key)
@@ -21,7 +22,7 @@ export function preferences(input) {
   return {
     role:known(roles,input.role) ? input.role : defaults.role,
     level:choice(levels,input.level,defaults.level), coding:choice(coding,input.coding,defaults.coding),
-    time:choice(times,input.time,defaults.time), goal:choice(goals,input.goal,defaults.goal),
+    goal:choice(goals,input.goal,defaults.goal),
     overrides:Object.fromEntries(Object.entries(record(input.overrides) ? input.overrides : {}).filter(([id,value]) => known(skills,id) && ['include','exclude'].includes(value))),
     job:normalizeJob(input.job)
   }
@@ -29,7 +30,7 @@ export function preferences(input) {
 
 export function restore(raw) {
   const input = typeof raw === 'string' ? JSON.parse(raw) : raw
-  if (!record(input) || ![1,2,3,4,5,6].includes(input.version) || !record(input.progress)) throw new Error('Unsupported or invalid backup.')
+  if (!record(input) || ![1,2,3,4,5,6,7].includes(input.version) || !record(input.progress)) throw new Error('Unsupported or invalid backup.')
   const p = input.progress
   const attempts = Object.fromEntries(Object.entries(record(p.attempts) ? p.attempts : {}).filter(([id,v]) =>
     known(lessons,id) && record(v) && counts(v.right) && counts(v.wrong) && typeof v.lastCorrect === 'boolean' && date(v.day)
@@ -51,10 +52,10 @@ export function restore(raw) {
   }
   const lastDailyScore = daily && Object.keys(daily.answers).length === 10 ? dailyScore(daily) : 0
   const bestDailyScore = counts(p.bestDailyScore) && p.bestDailyScore <= 10 ? p.bestDailyScore : 0
-  return {version:6,preferences:preferences(input.preferences),progress:{
+  return {version:7,preferences:preferences(input.preferences),progress:{
     completed:list(p.completed ?? (input.version === 1 ? p.completedLessons : undefined), id => known(lessons,id)),
     bookmarks:list(p.bookmarks,id => known(lessons,id)), projects:list(p.projects,id => known(projects,id)),
-    attempts,interviews,activity:list(p.activity,date),drills,daily,bestDailyScore:Math.max(bestDailyScore,lastDailyScore),cases:restoreCases(p.cases),lessonChecks:restoreChecks(p.lessonChecks)
+    attempts,interviews,activity:list(p.activity,date),drills,daily,bestDailyScore:Math.max(bestDailyScore,lastDailyScore),cases:restoreCases(p.cases),lessonChecks:restoreChecks(p.lessonChecks),journey:restoreJourney(p.journey)
   }}
 }
 export function load(storage) {
@@ -127,7 +128,6 @@ export function pathFor(pref, progress = newState().progress) {
     return (3 - priorities.indexOf(lessonPriority.get(id))) * 100
       + (weakness ? 25 : 0) + (interviewBoost || projectBoost ? 10 : 0)
       + (beginner ? -item.prerequisites.length * 4 : item.prerequisites.length * 4)
-      + (item.minutes <= pref.time / (pref.time === 30 ? 2 : 1) ? 5 : 0)
   }
   while (lessonsLeft.size) {
     const available = [...lessonsLeft].filter(id => lessons[id].prerequisites.every(key => !lessonsLeft.has(key)))
@@ -141,11 +141,10 @@ export function pathFor(pref, progress = newState().progress) {
   const recommendationSet = new Set(order.filter(id => ['Required','Recommended'].includes(lessonPriority.get(id))))
   const practice = [...recommendationSet].sort((a,b) => score(b) - score(a))
   const interviewIds = Object.keys(interview).filter(id => recommendationSet.has(id) || ['hr','interpretation','quality','requirements','reporting'].includes(id))
-  const focus = pref.time
   let used = 0
   const session = []
   for (const id of order.filter(id => recommendationSet.has(id) && !done.has(id))) {
-    if (used + lessons[id].minutes > focus && session.length) break
+    if (used + lessons[id].minutes > studySessionMinutes && session.length) break
     used += lessons[id].minutes
     session.push(id)
   }
