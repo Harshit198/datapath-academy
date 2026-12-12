@@ -23,6 +23,8 @@ let roleNotice = ''
 let jobNotice = ''
 let openSettings = new Set()
 let storageError = ''
+let unsavedProgress = false
+const journeyDrafts = new Map()
 let answerMessage = ''
 let practiceFeedback = null
 let labStop = null
@@ -159,7 +161,7 @@ function journeyPage(p,id) {
       <label for="journey-answer">${html(item.question)}</label>
       <input id="journey-answer" name="answer" type="number" step="any" inputmode="decimal" required>
       <label for="journey-notes">What did you build or verify?</label>
-      <textarea id="journey-notes" name="notes" rows="4" minlength="15" maxlength="1500" placeholder="Record your result, a control you ran, or a decision you made." required></textarea>
+      <textarea id="journey-notes" name="notes" rows="4" minlength="15" maxlength="1500" placeholder="Record your result, a control you ran, or a decision you made." required>${html(readJourneyDraft(item.number))}</textarea>
       <button class="primary" type="submit">Check and finish day</button>
       <p class="feedback" id="journey-feedback" role="status"></p>
     </form>`}
@@ -266,7 +268,7 @@ function showLessonCheck(id,p) {
   if (!question) return wrap(`<article class="card lesson-content"><h2>Start from the lesson</h2>
     <p>Read the material and worked example before starting the check.</p>${back('Open lesson')}</article>`)
 
-  return wrap(`<form class="card exercise" id="lesson-check" data-id="${id}">
+  return wrap(`<form class="card exercise" id="lesson-check" data-id="${id}" data-index="${check.index}" data-misses="${check.misses}">
     <h2>Question ${check.index+1} of ${questions.length}</h2>
     <p class="check-attempts">${attemptLimit-check.misses} ${check.misses ? 'attempt' : 'attempts'} remaining</p>
     <fieldset><legend>${html(question.prompt)}</legend>
@@ -384,7 +386,7 @@ function runLab(form,source) {
     const actual = kind === 'sql' ? result.rows : result
     const text = kind === 'sql' ? [result.columns,...result.rows].map(row => row.join(' | ')).join('\n') : String(result)
     const correct = matchesLabResult(kind,actual,task.expected)
-    if (correct) save(true)
+    if (correct) withLatestState(() => save(true))
     finish(correct ? 'Result matches. Task passed.' : 'Result differs. Check the task requirements and try again.',text)
   },{once:true})
   worker.postMessage({kind,source})
@@ -624,6 +626,7 @@ function render(moveFocus = false) {
 }
 
 function route() {
+  refreshState()
   labStop?.()
   practiceFeedback = null
   studyRoute = location.hash.slice(1) || 'dashboard'
@@ -635,12 +638,49 @@ function route() {
   if (studyRoute === 'settings') jobReview = state.preferences?.job.map(item => ({...item})) || []
   render(true)
 }
+function readJourneyDraft(number) {
+  if (journeyDrafts.has(number)) return journeyDrafts.get(number)
+  try {
+    return sessionStorage.getItem(STORAGE+'-day-draft-'+number) || ''
+  } catch {
+    return ''
+  }
+}
+function writeJourneyDraft(number,notes) {
+  journeyDrafts.set(number,notes)
+  try {
+    const key = STORAGE+'-day-draft-'+number
+    if (notes) sessionStorage.setItem(key,notes)
+    else sessionStorage.removeItem(key)
+  } catch {
+    // The in-memory draft still survives navigation in this tab.
+  }
+}
+
+function refreshState() {
+  if (unsavedProgress) return
+  try {
+    const raw = localStorage.getItem(STORAGE)
+    if (raw) state = restore(raw)
+  } catch {
+    // Keep the current tab state if storage cannot be read.
+  }
+}
+function withLatestState(operation) {
+  const run = () => {
+    refreshState()
+    return operation()
+  }
+  return navigator.locks ? navigator.locks.request(STORAGE,run) : run()
+}
 function save(active = false) {
   if (active && !state.progress.activity.includes(today())) state.progress.activity.push(today())
   try {
     localStorage.setItem(STORAGE,JSON.stringify(state))
+    unsavedProgress = false
     storageError = ''
   } catch {
+    unsavedProgress = true
     storageError = 'Storage is unavailable. Export your progress before leaving this page.'
   }
 }
@@ -659,17 +699,26 @@ function go(routeName) {
 
 root.addEventListener('click', event => {
   const button = event.target.closest('button[data-action]')
-  if (!button) return
+  if (button) withLatestState(() => {
+    if (root.contains(button)) handleClick(button)
+  })
+})
+
+function handleClick(button) {
   const [type,id] = button.dataset.action.split(':')
   if (type === 'skip' || type === 'next' && step === onboarding.length - 1) {
-    state.preferences = preferences(type === 'skip' ? defaults : draft)
+    state.preferences ??= preferences(type === 'skip' ? defaults : draft)
     save()
-    go('dashboard')
+    go(studyRoute)
     return
   }
   if (type === 'back' || type === 'next') {
     step += type === 'back' ? -1 : 1
     selected = type === 'back' || Boolean(draft.answered?.[step])
+    render(true)
+    return
+  }
+  if (!state.preferences) {
     render(true)
     return
   }
@@ -733,7 +782,7 @@ root.addEventListener('click', event => {
   if (type === 'interview-reveal') root.querySelector('[data-action^="interview-right:"]')?.focus()
   if (type === 'project' || type.startsWith('interview-')) root.querySelector('.done, [role="status"]')?.setAttribute('tabindex','-1')
   if (type === 'project') root.querySelector('.done')?.focus()
-})
+}
 
 root.addEventListener('change', async event => {
   const input = event.target
@@ -746,7 +795,8 @@ root.addEventListener('change', async event => {
   if (input.name?.startsWith('job-')) {
     jobReview[Number(input.name.slice(4))].priority = input.value
   }
-  if (input.name?.startsWith('skill-')) {
+  if (input.name?.startsWith('skill-')) withLatestState(() => {
+    if (!root.contains(input) || !state.preferences) return
     const id = input.name.slice(6)
     const current = pathFor(state.preferences,state.progress)
     if (input.value === 'exclude' && current.flags[id] === 'Required' &&
@@ -757,17 +807,19 @@ root.addEventListener('change', async event => {
     if (input.value === 'default') delete state.preferences.overrides[id]
     else state.preferences.overrides[id] = input.value
     save()
-  }
+  })
   if (input.id === 'import' && input.files[0]) {
     openSettings.add('data')
     try {
       if (input.files[0].size > 2000000) throw new Error('Backup is too large.')
       const imported = restore(await input.files[0].text())
       if (!window.confirm('Replace this browser’s preferences and progress with this backup?')) {input.value = ''; return}
-      state = imported
-      jobReview = state.preferences?.job.map(item => ({...item})) || []
-      save()
-      roleNotice = 'Backup imported.'
+      await withLatestState(() => {
+        state = imported
+        jobReview = state.preferences?.job.map(item => ({...item})) || []
+        save()
+        roleNotice = 'Backup imported.'
+      })
     } catch (error) {
       storageError = error.message
     }
@@ -779,9 +831,19 @@ root.addEventListener('submit', event => {
   event.preventDefault()
   const form = event.target
   const data = new FormData(form)
+  withLatestState(() => {
+    if (root.contains(form) && state.preferences) handleSubmit(form,data)
+  })
+})
+
+function handleSubmit(form,data) {
   if (form.id === 'preferences') {
     const previous = pathFor(state.preferences,state.progress)
-    for (const [field,value] of data) state.preferences[field] = value
+    for (const select of form.querySelectorAll('select')) {
+      const original = [...select.options].find(option => option.defaultSelected)?.value
+      const value = data.get(select.name)
+      if (value !== original) state.preferences[select.name] = value
+    }
     const updated = pathFor(state.preferences,state.progress)
     const additions = Object.keys(skills).filter(id => updated.flags[id] === 'Required' && previous.flags[id] !== 'Required')
     const removed = Object.keys(skills).filter(id => previous.flags[id] === 'Required' && updated.flags[id] !== 'Required')
@@ -800,6 +862,7 @@ root.addEventListener('submit', event => {
     }
     state.progress.journey[number] = result.notes
     save(true)
+    if (!unsavedProgress) writeJourneyDraft(number,'')
     render(true)
     return
   }
@@ -807,7 +870,12 @@ root.addEventListener('submit', event => {
     const id = form.dataset.id
     const p = state.progress
     if (!data.has('answer') || !Object.hasOwn(lessons,id) || p.completed.includes(id)) return
-    const result = submitLessonAnswer(id,p.lessonChecks[id],Number(data.get('answer')))
+    const check = p.lessonChecks[id]
+    if (check?.index !== Number(form.dataset.index) || check?.misses !== Number(form.dataset.misses)) {
+      render(true)
+      return
+    }
+    const result = submitLessonAnswer(id,check,Number(data.get('answer')))
     if (!result) return
     if (result.passed) {
       p.completed.push(id)
@@ -917,9 +985,11 @@ root.addEventListener('submit', event => {
     if (item && !jobReview.some(old => old.label.toLowerCase() === item.label.toLowerCase())) jobReview.push(item)
   }
   render()
-})
+}
 root.addEventListener('input', event => {
-  if (event.target.id === 'job-text') jobText = event.target.value
+  const input = event.target
+  if (input.id === 'job-text') jobText = input.value
+  if (input.id === 'journey-notes') writeJourneyDraft(Number(input.form.dataset.day),input.value)
 })
 window.addEventListener('hashchange', () => {
   if (location.hash === '#main') {
