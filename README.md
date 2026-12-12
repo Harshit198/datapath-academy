@@ -31,7 +31,7 @@ Home starts or resumes a fixed 50-day sequence. The same schedule is available f
 
 Ten chapters each provide five assignments and a downloadable practice dataset. The course starts with data grain and data quality, then covers Excel, Power Query, SQL, Python, analysis and experiments, Power BI, process improvement, and a capstone. Supporting activities link to the course library, browser labs and Case Lab. Some assignments require a spreadsheet, SQLite or Python environment, Power Query, or Power BI Desktop. Power BI Service verification depends on access to a workspace.
 
-Completed days and work notes are saved with the browser-local learner record and backups. Existing lesson and practice progress migrates independently. The old study-time preference is no longer used.
+Completed days and work notes are saved with the browser-local learner record and backups. In-progress day notes are kept per tab across navigation and reload. Learner actions read the latest saved state and use browser Web Locks when available to serialize writes between tabs. Existing lesson and practice progress migrates independently. The old study-time preference is no longer used.
 
 ## Lesson structure and topic checks
 
