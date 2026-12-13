@@ -1,0 +1,14 @@
+:root {font-family:system-ui,sans-serif;color:#18332a;background:#f7f6f0}
+body {margin:0}
+main {max-width:520px;margin:8vh auto;padding:0 20px}
+.brand {font-weight:760;color:#1b5641}
+h1 {font-size:clamp(2rem,7vw,3rem);letter-spacing:-.045em;margin:.35rem 0}
+section {background:white;border:1px solid #d9e0d6;border-radius:14px;padding:22px;margin-top:22px}
+h2 {margin:0 0 8px}
+.price {font-size:2rem;font-weight:720;margin:0}
+.actions {display:flex;gap:8px;flex-wrap:wrap}
+button {font:inherit;font-weight:630;padding:10px 14px;border:1px solid #1b5641;border-radius:8px;background:#1b5641;color:white;cursor:pointer}
+button.secondary {background:white;color:#1b5641}
+button:disabled {opacity:.6;cursor:wait}
+button:focus-visible {outline:2px solid #1b5641;outline-offset:3px}
+#status {min-height:3em}

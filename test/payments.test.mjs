@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import {createHmac} from 'node:crypto'
+import {test} from 'node:test'
+import {offer,paymentService,paymentStore,PaymentError} from '../payments/access.mjs'
+import {checkoutServer} from '../payments/server.mjs'
+
+const keySecret = 'fixture-checkout-secret'
+const webhookSecret = 'fixture-webhook-secret'
+const sign = (secret,data) => createHmac('sha256',secret).update(data).digest('hex')
+
+test('checkout requires sign-in and grants exactly 60 days only for captured ₹21 UPI',async () => {
+  const store = paymentStore(':memory:')
+  const start = Date.UTC(2026,11,13,10,15)
+  let now = start
+  let orderRequests = 0
+  let payment = {id:'pay_demo',order_id:'order_demo',amount:2100,currency:'INR',method:'upi',status:'authorized'}
+  const service = paymentService({
+    store,keySecret,webhookSecret,keyId:'rzp_test_fixture',clock:() => now,
+    gateway:{
+      async create(body) {
+        orderRequests++
+        assert.equal(body.amount,offer.amount)
+        assert.equal(body.currency,'INR')
+        return {id:'order_demo',amount:2100,currency:'INR'}
+      },
+      async payment() {return payment}
+    }
+  })
+  const server = checkoutServer({
+    service,firebase:{projectId:'test-project'},
+    async authenticate(header) {
+      if (header === 'Bearer alice' || header === 'Bearer bob') return header.slice(7)
+      throw new PaymentError(401,'Sign in.')
+    }
+  })
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
+  const base = 'http://127.0.0.1:'+server.address().port
+  const request = (path,method='GET',token='alice',data,headers={}) => fetch(base+path,{
+    method,headers:{...(token ? {Authorization:'Bearer '+token} : {}),...headers},body:data
+  })
+  const verify = (signature,token='alice') => request('/api/verify','POST',token,JSON.stringify({
+    razorpay_order_id:'order_demo',razorpay_payment_id:'pay_demo',razorpay_signature:signature
+  }))
+  const webhook = (event,signature) => request('/api/razorpay/webhook','POST',null,event,{'x-razorpay-signature':signature})
+  const realSignature = sign(keySecret,'order_demo|pay_demo')
+  const expiry = new Date(start+60*86400000).toISOString()
+  try {
+    assert.equal((await request('/api/orders','POST',null)).status,401)
+    assert.equal((await request('/api/config')).status,200)
+    const html = await (await request('/')).text()
+    assert.match(html,/₹21/)
+    assert.match(html,/60-day access/)
+    const [first,second] = await Promise.all([request('/api/orders','POST'),request('/api/orders','POST')])
+    assert.deepEqual(await first.json(),{orderId:'order_demo',keyId:'rzp_test_fixture',amount:2100,currency:'INR'})
+    assert.equal(second.status,201)
+    assert.equal(orderRequests,1)
+    assert.equal((await verify(realSignature,'bob')).status,404)
+    assert.equal((await verify('0'.repeat(64))).status,400)
+    assert.deepEqual(await (await verify(realSignature)).json(),{pending:true})
+    assert.deepEqual(await (await request('/api/access')).json(),{active:false,expiresAt:null})
+
+    payment = {...payment,status:'captured',amount:2000}
+    assert.equal((await verify(realSignature)).status,422)
+    payment = {...payment,amount:2100,method:'card'}
+    assert.equal((await verify(realSignature)).status,422)
+    payment = {...payment,method:'upi'}
+    const event = JSON.stringify({event:'payment.captured',payload:{payment:{entity:payment}}})
+    assert.equal((await webhook(event,'0'.repeat(64))).status,400)
+    assert.equal((await webhook(event,sign(webhookSecret,event))).status,200)
+    assert.deepEqual(await (await verify(realSignature)).json(),{active:true,expiresAt:expiry})
+    now += 86400000
+    assert.equal((await webhook(event,sign(webhookSecret,event))).status,200)
+    assert.deepEqual(await (await request('/api/access')).json(),{active:true,expiresAt:expiry})
+    assert.equal((await request('/api/orders','POST')).status,409)
+    assert.deepEqual(await (await request('/api/access','GET','bob')).json(),{active:false,expiresAt:null})
+    now = start+60*86400000
+    assert.deepEqual(await (await request('/api/access')).json(),{active:false,expiresAt:expiry})
+  } finally {
+    await new Promise(resolve => server.close(resolve))
+    store.close()
+  }
+})

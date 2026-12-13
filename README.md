@@ -70,3 +70,7 @@ The catalog is introductory. Excel, Power Query, SQL, Power BI and Python includ
 The initial projects cover daily sales reporting, e-commerce sales, a business requirements document and a Power BI sales dashboard. Further project work includes attendance, inventory and monthly performance reporting, customer retention, finance and dedicated DAX projects, plus requirements simulations and standalone user story projects. The full interview bank covers technical, practical, business, communication, HR and project discussion prompts. More role-specific questions, exercises and advanced modules are future content work.
 
 Software runs without sign-in or telemetry. Progress is browser-local, so separate profiles do not synchronize. Simultaneously editing progress in multiple tabs can cause the last save to win. Browser checks cover Chromium at desktop and mobile widths.
+
+## Test checkout
+
+See [Razorpay test checkout](payments/README.md) for the ₹21, 60-day access flow and test setup.

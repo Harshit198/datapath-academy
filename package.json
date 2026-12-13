@@ -5,8 +5,9 @@
   "scripts": {
     "dev": "node serve.mjs",
     "build": "node build.mjs",
-    "test": "node --test test/core.test.js",
-    "test:browser": "node test/browser.mjs"
+    "test": "node --test test/core.test.js test/payments.test.mjs",
+    "test:browser": "node test/browser.mjs",
+    "payments:test": "node --env-file=.payments.env payments/server.mjs"
   },
   "devDependencies": {
     "playwright": "^1.66.0"

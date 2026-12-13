@@ -1,0 +1,107 @@
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js'
+import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signOut}
+  from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js'
+
+const signIn = document.querySelector('#sign-in')
+const pay = document.querySelector('#pay')
+const signOutButton = document.querySelector('#sign-out')
+const status = document.querySelector('#status')
+let script
+function loadCheckout() {
+  if (!script) script = new Promise((resolve,reject) => {
+    const tag = document.createElement('script')
+    tag.src = 'https://checkout.razorpay.com/v1/checkout.js'
+    tag.onload = resolve
+    tag.onerror = () => {
+      tag.remove()
+      script = undefined
+      reject(new Error('Razorpay checkout could not load. Try again.'))
+    }
+    document.head.append(tag)
+  })
+  return script
+}
+
+async function initialize() {
+  const config = await fetch('/api/config')
+  if (!config.ok) throw new Error('Test checkout is unavailable.')
+  const {firebase,mode} = await config.json()
+  if (mode !== 'test') throw new Error('Checkout is unavailable.')
+  const auth = getAuth(initializeApp(firebase))
+  let paymentPending = false
+
+  async function request(path,body) {
+    const user = auth.currentUser
+    if (!user) throw new Error('Sign in before continuing.')
+    const response = await fetch(path,{
+      method:body ? 'POST' : 'GET',
+      headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},
+      body:body ? JSON.stringify(body) : undefined
+    })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error)
+    return result
+  }
+
+  async function showAccess(user) {
+    const result = user ? await request('/api/access') : null
+    if (auth.currentUser !== user) return
+    pay.hidden = !user || Boolean(result?.active)
+    pay.disabled = paymentPending
+    status.textContent = result?.active
+      ? 'Test access active until '+new Date(result.expiresAt).toLocaleString()+'.'
+      : user ? 'Signed in. You can start a test payment.' : 'Sign in to try checkout.'
+  }
+
+  const reportError = error => {status.textContent = error.message || 'Try again.'}
+  onAuthStateChanged(auth,user => {
+    signIn.disabled = false
+    signIn.hidden = Boolean(user)
+    signOutButton.hidden = !user
+    pay.hidden = true
+    showAccess(user).catch(reportError)
+  })
+  signIn.addEventListener('click',() => signInWithPopup(auth,new GoogleAuthProvider())
+    .catch(() => reportError(new Error('Google sign-in could not finish. Try again.'))))
+  signOutButton.addEventListener('click',() => signOut(auth).catch(reportError))
+  pay.addEventListener('click',async () => {
+    if (paymentPending) return
+    paymentPending = true
+    pay.disabled = true
+    const release = () => {paymentPending = false; pay.disabled = false}
+    try {
+      await loadCheckout()
+      const order = await request('/api/orders',{})
+      new window.Razorpay({
+        key:order.keyId,order_id:order.orderId,amount:order.amount,currency:order.currency,
+        name:'DataPath Academy',description:'60-day access pass (test)',
+        config:{display:{blocks:{upi:{name:'Pay with UPI',instruments:[{method:'upi'}]}},sequence:['block.upi'],preferences:{show_default_blocks:false}}},
+        modal:{ondismiss:() => {release(); status.textContent = 'Checkout closed.'}},
+        async handler(response) {
+          status.textContent = 'Verifying payment…'
+          try {
+            for (let attempt=0;attempt<6;attempt++) {
+              const verified = await request('/api/verify',response)
+              if (verified.active) {
+                await showAccess(auth.currentUser)
+                return
+              }
+              if (!verified.pending) break
+              await new Promise(resolve => setTimeout(resolve,2000))
+            }
+            status.textContent = 'Capture is pending. Reload this page to check your access before retrying.'
+          } catch (error) {
+            reportError(error)
+          } finally {
+            release()
+          }
+        }
+      }).open()
+    } catch (error) {
+      reportError(error)
+      release()
+    }
+  })
+}
+
+initialize().catch(error => {status.textContent = error.message})
