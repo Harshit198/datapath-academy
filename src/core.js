@@ -6,7 +6,7 @@ import {dailyScore} from './mastery.js'
 import {questions} from './questions.js'
 import {roles, levels, coding, goals, skills, lessons, projects, interview} from './catalog.js'
 
-export const STORAGE = 'datapath-academy'
+export const STORAGE = globalThis.document?.querySelector('meta[name="datapath-storage"]')?.content || 'datapath-academy'
 export const defaults = {role:'data-analyst', level:levels[0], coding:coding[3], goal:goals[1], overrides:{}, job:[]}
 export const newState = () => ({version:8, preferences:null, progress:{completed:[], bookmarks:[], projects:[], attempts:{}, interviews:{}, activity:[], drills:{}, daily:null, bestDailyScore:0, cases:{}, lessonChecks:{}, journey:{}, mixed:emptyMixed()}})
 const priorities = ['Required','Recommended','Optional','Not prioritized']

@@ -6,6 +6,7 @@ const signIn = document.querySelector('#sign-in')
 const pay = document.querySelector('#pay')
 const mockBankButton = document.querySelector('#mock-bank')
 const signOutButton = document.querySelector('#sign-out')
+const openCourseButton = document.querySelector('#open-course')
 const status = document.querySelector('#status')
 let script
 function loadCheckout() {
@@ -55,6 +56,7 @@ async function initialize() {
     const result = user ? await request('/api/access') : null
     if (auth.currentUser !== user) return
     pay.hidden = !user || Boolean(result?.active)
+    openCourseButton.hidden = !result?.active
     mockBankButton.hidden = !mockBank || pay.hidden
     pay.disabled = mockBankButton.disabled = paymentPending
     status.textContent = result?.active
@@ -67,12 +69,36 @@ async function initialize() {
     signIn.disabled = false
     signIn.hidden = Boolean(user)
     signOutButton.hidden = !user
-    pay.hidden = mockBankButton.hidden = true
+    pay.hidden = mockBankButton.hidden = openCourseButton.hidden = true
     showAccess(user).catch(reportError)
   })
   signIn.addEventListener('click',() => signInWithPopup(auth,new GoogleAuthProvider())
     .catch(() => reportError(new Error('Google sign-in could not finish. Try again.'))))
-  signOutButton.addEventListener('click',() => signOut(auth).catch(reportError))
+  signOutButton.addEventListener('click',async () => {
+    signOutButton.disabled = openCourseButton.disabled = true
+    try {
+      const response = await fetch('/api/learning-sign-out',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:'{}'
+      })
+      if (!response.ok) throw new Error('Could not close the course session. Try again.')
+      await signOut(auth)
+    } catch (error) {
+      reportError(error)
+    } finally {
+      signOutButton.disabled = openCourseButton.disabled = false
+    }
+  })
+  openCourseButton.addEventListener('click',async () => {
+    signOutButton.disabled = openCourseButton.disabled = true
+    try {
+      await request('/api/learning-session')
+      window.location.assign('/learn/')
+    } catch (error) {
+      reportError(error)
+    } finally {
+      signOutButton.disabled = openCourseButton.disabled = false
+    }
+  })
   async function openCheckout(method) {
     if (paymentPending) return
     paymentPending = true

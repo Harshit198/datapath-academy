@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import {createHmac} from 'node:crypto'
+import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {pathToFileURL} from 'node:url'
 import {test} from 'node:test'
 import {offer,paymentService,paymentStore,PaymentError} from '../payments/access.mjs'
 import {checkoutServer} from '../payments/server.mjs'
@@ -28,8 +32,12 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
       async payment() {return payment}
     }
   })
+  const course = await mkdtemp(join(tmpdir(),'datapath-course-'))
+  await mkdir(join(course,'src'))
+  await writeFile(join(course,'index.html'),'<html><head></head><body>Course</body></html>')
+  await writeFile(join(course,'src','lesson.js'),'export const lesson = 1')
   const server = checkoutServer({
-    service,firebase:{projectId:'test-project'},
+    service,firebase:{projectId:'test-project'},courseRoot:pathToFileURL(course+'/'),
     async authenticate(header) {
       if (header === 'Bearer alice' || header === 'Bearer bob') return header.slice(7)
       throw new PaymentError(401,'Sign in.')
@@ -48,6 +56,12 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
   const expiry = new Date(start+60*86400000).toISOString()
   try {
     assert.equal((await request('/api/create-order','POST',null)).status,401)
+    const blockedCourse = await fetch(base+'/learn/#day-1',{redirect:'manual'})
+    assert.equal(blockedCourse.status,303)
+    assert.equal(blockedCourse.headers.get('location'),'/')
+    assert.equal((await request('/learn/src/lesson.js')).status,403)
+    assert.equal((await request('/src/lesson.js')).status,404)
+    assert.equal((await request('/api/learning-session','POST')).status,403)
     assert.equal((await request('/api/config')).status,200)
     const previewAccess = await request('/api/access','GET',null,undefined,{
       'X-DataPath-Auth':'Bearer alice',Authorization:'Bearer preview-session'
@@ -89,6 +103,32 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
       idToken:'alice',razorpay_order_id:'order_demo',razorpay_payment_id:'pay_demo',razorpay_signature:realSignature
     }))
     assert.deepEqual(await bodyVerify.json(),{active:true,expiresAt:expiry})
+    assert.equal((await request('/api/learning-session','POST','bob')).status,403)
+    const openCourse = async () => {
+      const response = await request('/api/learning-session','POST',null,JSON.stringify({idToken:'alice'}))
+      assert.equal(response.status,200)
+      const cookie = response.headers.get('set-cookie')
+      assert.match(cookie,/; HttpOnly; Secure; SameSite=Strict$/)
+      return {Cookie:cookie.split(';')[0]}
+    }
+    let courseHeaders = await openCourse()
+    const coursePage = await request('/learn/','GET',null,undefined,courseHeaders)
+    assert.equal(coursePage.status,200)
+    assert.equal(coursePage.headers.get('cache-control'),'no-store')
+    const courseHtml = await coursePage.text()
+    assert.match(courseHtml,/datapath-academy-staging-[a-f0-9]{64}/)
+    const asset = await request('/learn/src/lesson.js','GET',null,undefined,courseHeaders)
+    assert.equal(asset.status,200)
+    assert.equal(await asset.text(),'export const lesson = 1')
+    assert.equal((await request('/learn/src/%2e%2e%2findex.html','GET',null,undefined,courseHeaders)).status,404)
+    const signedOut = await request('/api/learning-sign-out','POST',null,'{}',{
+      ...courseHeaders,'Content-Type':'application/json'
+    })
+    assert.equal(signedOut.status,200)
+    assert.match(signedOut.headers.get('set-cookie'),/Max-Age=0/)
+    assert.equal((await request('/learn/src/lesson.js','GET',null,undefined,courseHeaders)).status,403)
+    courseHeaders = await openCourse()
+    assert.equal(await (await request('/learn/','GET',null,undefined,courseHeaders)).text(),courseHtml)
     now += 86400000
     assert.equal((await webhook(event,sign(webhookSecret,event))).status,200)
     assert.deepEqual(await (await request('/api/access')).json(),{active:true,expiresAt:expiry})
@@ -96,9 +136,12 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
     assert.deepEqual(await (await request('/api/access','GET','bob')).json(),{active:false,expiresAt:null})
     now = start+60*86400000
     assert.deepEqual(await (await request('/api/access')).json(),{active:false,expiresAt:expiry})
+    assert.equal((await request('/learn/src/lesson.js','GET',null,undefined,courseHeaders)).status,403)
+    assert.equal((await request('/api/learning-session','POST')).status,403)
   } finally {
     await new Promise(resolve => server.close(resolve))
     store.close()
+    await rm(course,{recursive:true,force:true})
   }
 })
 

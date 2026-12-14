@@ -1,5 +1,7 @@
 import {createServer} from 'node:http'
+import {createHash,randomBytes} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
+import {extname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {offer,paymentService,paymentStore,PaymentError,parseObject} from './access.mjs'
 import {firebaseAuthenticator,razorpayGateway} from './providers.mjs'
@@ -9,6 +11,13 @@ const files = {
   '/checkout.js':['checkout.js','text/javascript; charset=utf-8'],
   '/checkout.css':['checkout.css','text/css; charset=utf-8']
 }
+const courseTypes = {
+  '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css',
+  '.json':'application/json', '.wasm':'application/wasm', '.txt':'text/plain',
+  '.zip':'application/zip', '.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+}
+const sessionCookie = '__Host-datapath-course'
+const sessionSeconds = 3600
 
 async function body(req) {
   const chunks = []
@@ -24,7 +33,8 @@ async function body(req) {
   return Buffer.concat(chunks)
 }
 
-export function checkoutServer({service,authenticate,firebase,mockBank=false}) {
+export function checkoutServer({service,authenticate,firebase,mockBank=false,courseRoot=new URL('../dist/',import.meta.url)}) {
+  const sessions = new Map()
   return createServer({requestTimeout:20000},async (req,res) => {
     const path = (req.url || '').split('?')[0]
     res.setHeader('Cache-Control','no-store')
@@ -32,7 +42,41 @@ export function checkoutServer({service,authenticate,firebase,mockBank=false}) {
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('X-Frame-Options','DENY')
     const json = (code,data) => res.writeHead(code,{'Content-Type':'application/json'}).end(JSON.stringify(data))
+    const token = req.headers.cookie?.match(/(?:^|;\s*)__Host-datapath-course=([a-f0-9]{64})(?:;|$)/)?.[1]
+    const setSession = (value,maxAge) => res.setHeader('Set-Cookie',
+      sessionCookie+'='+value+'; Path=/; Max-Age='+maxAge+'; HttpOnly; Secure; SameSite=Strict')
     try {
+      if (req.method === 'GET' && (path === '/learn' || path.startsWith('/learn/'))) {
+        const session = sessions.get(token)
+        const page = path === '/learn' || path === '/learn/'
+        if (!session || session.until <= Date.now() || !service.status(session.uid).active) {
+          sessions.delete(token)
+          if (page) return res.writeHead(303,{Location:'/'}).end()
+          return json(403,{error:'An active access pass is required.'})
+        }
+        if (path === '/learn') return res.writeHead(308,{Location:'/learn/'}).end()
+        if (page) {
+          const html = await readFile(new URL('index.html',courseRoot),'utf8')
+          const learner = createHash('sha256').update(session.uid).digest('hex')
+          return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html.replace('<head>',
+            '<head><meta name="datapath-storage" content="datapath-academy-staging-'+learner+'">'))
+        }
+        const asset = path.slice('/learn/'.length)
+        const type = courseTypes[extname(asset)]
+        if (!type || !/^src\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/.test(asset)) {
+          return json(404,{error:'Not found.'})
+        }
+        const content = await readFile(new URL(asset,courseRoot))
+        return res.writeHead(200,{'Content-Type':type}).end(content)
+      }
+      if (req.method === 'POST' && path === '/api/learning-sign-out') {
+        if (req.headers['content-type'] !== 'application/json' || req.headers['sec-fetch-site'] === 'cross-site') {
+          return json(400,{error:'Invalid sign-out request.'})
+        }
+        sessions.delete(token)
+        setSession('',0)
+        return json(200,{success:true})
+      }
       if (req.method === 'GET' && Object.hasOwn(files,path)) {
         const [file,type] = files[path]
         const content = await readFile(new URL(file,import.meta.url))
@@ -44,7 +88,7 @@ export function checkoutServer({service,authenticate,firebase,mockBank=false}) {
         return json(200,service.webhook(await body(req),req.headers['x-razorpay-signature']))
       }
       if ((req.method === 'GET' && path === '/api/access') ||
-          (req.method === 'POST' && ['/api/access','/api/create-order','/api/verify-payment'].includes(path))) {
+          (req.method === 'POST' && ['/api/access','/api/create-order','/api/verify-payment','/api/learning-session'].includes(path))) {
         const raw = req.method === 'POST' ? await body(req) : null
         const data = raw?.length ? parseObject(raw) : {}
         // The preview gateway can reserve Authorization or omit custom request headers.
@@ -53,6 +97,17 @@ export function checkoutServer({service,authenticate,firebase,mockBank=false}) {
           : req.headers['x-datapath-auth'] ?? req.headers.authorization
         const uid = await authenticate(authorization)
         if (path === '/api/access') return json(200,service.status(uid))
+        if (path === '/api/learning-session') {
+          if (!service.status(uid).active) throw new PaymentError(403,'An active access pass is required.')
+          const now = Date.now()
+          for (const [key,session] of sessions) {
+            if (session.until <= now || key === token) sessions.delete(key)
+          }
+          const value = randomBytes(32).toString('hex')
+          sessions.set(value,{uid,until:now+sessionSeconds*1000})
+          setSession(value,sessionSeconds)
+          return json(200,{success:true})
+        }
         if (path === '/api/create-order') {
           const {amount,currency} = data
           if (amount !== undefined && (!Number.isSafeInteger(amount) || amount < 100)) {
@@ -68,6 +123,7 @@ export function checkoutServer({service,authenticate,firebase,mockBank=false}) {
       return json(404,{error:'Not found.'})
     } catch (error) {
       if (error instanceof PaymentError) return json(error.status,{error:error.message})
+      if (error.code === 'ENOENT' && path.startsWith('/learn/src/')) return json(404,{error:'Not found.'})
       return json(502,{error:'Checkout is temporarily unavailable. Try again.'})
     }
   })
