@@ -17,7 +17,9 @@ if (endpoint) {
   const status = form.querySelector('[role="status"]')
   form.addEventListener('submit',async event => {
     event.preventDefault()
+    if (button.disabled) return
     button.disabled = true
+    form.setAttribute('aria-busy','true')
     status.textContent = 'Sending…'
     try {
       const response = await fetch(endpoint,{
@@ -26,13 +28,14 @@ if (endpoint) {
         body:JSON.stringify(Object.fromEntries(new FormData(form))),
         signal:AbortSignal.timeout(12000)
       })
-      if (!response.ok) throw new Error('Feedback was not saved.')
+      if (!response.ok || (await response.json()).ok !== true) throw new Error('Feedback was not saved.')
       form.reset()
       status.textContent = 'Thanks! Your feedback was sent.'
     } catch {
       status.textContent = 'We couldn’t confirm delivery. Please try again.'
     } finally {
       button.disabled = false
+      form.removeAttribute('aria-busy')
     }
   })
   content.append(form)
