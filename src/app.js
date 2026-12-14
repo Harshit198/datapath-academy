@@ -87,7 +87,7 @@ function dashboard(path, p) {
     return [id,title,entries]
   }).filter(([, ,ids]) => ids.length)
   return `<div class="dashboard-head"><div>${heading('Welcome to DataPath')}${path.role === roles.unsure[0] ? '<p class="career">Exploring career options</p>' : `<p class="career">${icon('target',19)}<span>${html(path.role)}</span></p>`}</div>
-    <div class="streak">${icon('flame',21)} <strong>${streak(p.activity)}</strong> day streak</div></div>
+    <div class="dashboard-actions"><div class="streak">${icon('flame',21)} <strong>${streak(p.activity)}</strong> day streak</div><div data-feedback-slot></div></div></div>
     <section class="overview-grid" aria-label="Learning overview">
       <article class="resume"><div class="resume-content">
         <div class="eyebrow">50-DAY ANALYST JOURNEY</div><h2>${next ? html(next.title) : 'Journey complete'}</h2>
@@ -98,7 +98,6 @@ function dashboard(path, p) {
       <article class="progress-card"><div class="progress-icon">${icon('sign',22)}</div><h2>Path progress</h2>
         <strong class="percent">${percent}%</strong><progress max="100" value="${percent}" aria-label="50-day journey completion"></progress>
         <p>${completed} of ${journeyDays.length} days complete</p>
-        <div data-feedback-slot></div>
       </article>
     </section>
     <section><div class="section-heading"><h2>Courses for your role</h2></div>
