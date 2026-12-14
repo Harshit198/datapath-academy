@@ -365,14 +365,11 @@ export function restoreJourney(input) {
 
 export const studySessionMinutes = 60
 
-export function submitJourneyDay(records,number,rawAnswer,rawNotes) {
+export function submitJourneyWork(records,number,rawNotes,work) {
   const next = nextJourneyDay(records)
   if (!next || next.number !== number) return {error:'Complete the earlier days first.'}
-  const answer = typeof rawAnswer === 'string' && rawAnswer.trim() ? Number(rawAnswer) : NaN
-  if (!Number.isFinite(answer) || Math.abs(answer-next.answer) > 0.00001) {
-    return {error:'That result doesn’t match. Check your calculation and the scope of the data.'}
-  }
   const notes = typeof rawNotes === 'string' ? rawNotes.trim() : ''
+  if (!work?.source?.trim()) return {error:'Add the work you built before saving the day.'}
   if (notes.length < 15) return {error:'Record what you built or checked in at least 15 characters.'}
-  return {notes:notes.slice(0,1500)}
+  return {notes:notes.slice(0,1500),work}
 }
