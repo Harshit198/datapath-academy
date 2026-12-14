@@ -44,14 +44,21 @@ async function runSalesReport(source) {
   }
 }
 
-async function runSql(source) {
+async function runSql(source,verifyChangedOrder=false) {
   const {default: initSqlJs} = await import('./vendor/sql.js')
   const response = await fetch(new URL('./vendor/sql-wasm.wasm',import.meta.url))
   if (!response.ok) throw new Error('The SQLite runtime could not be loaded.')
   const sqlite = await initSqlJs({wasmBinary:new Uint8Array(await response.arrayBuffer())})
+  const result = querySql(sqlite,source)
+  if (verifyChangedOrder) result.changedRows = querySql(sqlite,source,true).rows
+  return result
+}
+
+function querySql(sqlite,source,changed=false) {
   const db = new sqlite.Database()
   try {
     db.run(setupSql+practiceSetupSql)
+    if (changed) db.run("UPDATE orders SET status = 'completed' WHERE order_id = 107;")
     db.run('PRAGMA query_only = ON;')
     const statement = db.prepare(source)
     try {
@@ -116,7 +123,7 @@ async function runSheet(source,taskIndex) {
   return {actual,valid:await matches(rows,actual) && await matches(changed,await runExcel(formula,changed))}
 }
 
-const routines = {excel:runSheet, sql:runSql, python:runPython, salesReport:runSalesReport}
+const routines = {excel:runSheet, sql:source => runSql(source), aiSql:source => runSql(source,true), python:runPython, salesReport:runSalesReport}
 self.addEventListener('message', async event => {
   const {kind, source, journey,taskIndex} = event.data
   if (!Object.hasOwn(routines,kind) || typeof source !== 'string' || source.length > 10000) return

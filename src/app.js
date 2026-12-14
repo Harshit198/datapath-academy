@@ -1,7 +1,8 @@
 import {mixedQuestion, answerMixed} from './mixed-practice.js'
 import {journeyDays, journeyPhases, nextJourneyDay, submitJourneyWork} from './journey.js?v=hands-on-foundations'
 import {journeyStarters,journeyWorkbook} from './journey-workbook.js'
-import {genAiFoundations} from './gen-ai-foundations.js'
+import {aiPromptOptions,aiQueryDraft,aiQuerySolution,aiSourceCards,makePracticePrompt} from './gen-ai-foundations.js'
+import {toolFoundations,labFoundation} from './tool-foundations.js'
 import {firstReport,practiceData,rowsToCsv} from './practice-data.js'
 import {showRecovery} from './recovery.js'
 import {handsOn, salesRows, salesCsv, matchesLabResult} from './hands-on.js'
@@ -152,14 +153,14 @@ function journeyEditor(item,kind) {
       ${sheetTable(firstReport)}
       ${metrics.map(([name,label,hint,formula]) => `<div class="report-formula"><label for="report-${name}">${label}</label>
         <details><summary>Show me how</summary><p>${hint}</p><code>${html(formula)}</code></details>
-        <input id="report-${name}" name="${name}" maxlength="240" spellcheck="false" placeholder="Type a formula starting with =" value="${html(readJourneyDraft(item.number+'-'+name))}"></div>`).join('')}
+        <input id="report-${name}" name="${name}" maxlength="240" spellcheck="false" placeholder="Type a formula starting with =" value="${html(readJourneyDraft(item.number+'-'+name) ?? '')}"></div>`).join('')}
       <p>When you run the report, the sheet also tests what happens when pending order 105 is paid. Compare both shifts before you write your handoff.</p>`
   }
   const description = kind === 'sql' ? 'Run a SQLite query on orders and customers. The orders date column is order_date.'
     : kind === 'python' ? 'Run Python here. This editor already has payments.csv.'
     : 'Paste the formulas, results table, or transformation steps you built in your tool. Include enough for someone to reproduce a result.'
   return `<p>${description}</p><label for="journey-source">${kind === 'sql' ? 'SQL editor' : kind === 'python' ? 'Python editor' : 'Your work sample'}</label>
-    <textarea id="journey-source" name="source" rows="6" maxlength="10000" spellcheck="false">${html(readJourneyDraft(item.number+'-source'))}</textarea>`
+    <textarea id="journey-source" name="source" rows="6" maxlength="10000" spellcheck="false">${html(readJourneyDraft(item.number+'-source') ?? '')}</textarea>`
 }
 
 function journeyPage(p,id,replay) {
@@ -224,11 +225,14 @@ function journeyPage(p,id,replay) {
       ${item.number < journeyDays.length ? link('Go to Day '+(item.number+1),'journey/'+(item.number+1)) : link('Review the full journey','journey')}
     </section>` : `<form class="card lesson-content journey-check" id="journey-form" data-day="${item.number}" data-kind="${kind}" data-replay="${replay}">
       <h2>${kind === 'salesReport' ? 'Make the report in the sheet' : 'Your workbench and handoff <small>10 min review</small>'}</h2>
+      ${kind ? `<aside class="card lab-brief" aria-label="Task instructions"><h3>Your task</h3><p>${html(kind === 'salesReport'
+        ? 'Build formulas for paid sales, paid orders and average paid order value. Use columns C and D.'
+        : item.tasks[0])}</p></aside>` : ''}
       ${journeyEditor(item,kind)}
       ${kind ? `<button class="secondary" type="submit" name="run" formnovalidate>${kind === 'salesReport' ? 'Build sales report' : 'Run code'}</button>
         <p id="lab-status" class="feedback" role="status"></p><pre id="lab-output" hidden></pre>` : ''}
       <label for="journey-notes">What did you build, what did you check, and what should the next person know?</label>
-      <textarea id="journey-notes" name="notes" rows="4" minlength="15" maxlength="1500" placeholder="${kind === 'salesReport' ? 'Today we collected ₹… across … paid orders. If order 105 is paid, …' : 'I built… I checked… One thing to watch for is…'}" required>${html(readJourneyDraft(item.number))}</textarea>
+      <textarea id="journey-notes" name="notes" rows="4" minlength="15" maxlength="1500" placeholder="${kind === 'salesReport' ? 'Today we collected ₹… across … paid orders. If order 105 is paid, …' : 'I built… I checked… One thing to watch for is…'}" required>${html(readJourneyDraft(item.number) ?? '')}</textarea>
       <button class="primary" type="submit">Save work and finish day</button>
       <p class="feedback" id="journey-feedback" role="status"></p>
     </form>`}
@@ -256,6 +260,8 @@ function library(path, p, course) {
     </li>`).join('')}</ol></section>`
   return heading('My Learning') +
     `<section class="card lesson-content"><h2>50-day analyst journey</h2><p>${Object.keys(p.journey).length} of ${journeyDays.length} days complete</p>${link('View full journey','journey')}</section>
+    <section class="card lesson-content"><h2>Start here or refresh your skills</h2><p>See how the data moves through a formula, a query or a short script, then try it yourself.</p>
+      <div class="actions">${Object.entries(toolFoundations).map(([key,track]) => link(track.title,'foundations/'+key,'secondary')).join('')}</div></section>
     <section class="card lesson-content"><h2>Gen AI Foundations</h2><p>Learn how to use AI to draft, test and explain analysis.</p>${link('Read the guide','foundations','secondary')}</section>
     <details class="card"><summary>Recommended lessons for your role</summary><div class="list">${lessonRows(path.session,path,p) || empty('You’re caught up on required and recommended lessons.')}</div></details>
     <section><h2>Course library</h2><div class="list">${Object.entries(courses).map(([id,title]) => `<a class="list-row" href="#learning/${id}"><span class="row-icon">${icon('book',18)}</span><span class="row-main"><strong>${html(title)}</strong><small>${byCourse(id).filter(key => p.completed.includes(key)).length} of ${byCourse(id).length} lessons complete</small></span>${icon('chevron',18)}</a>`).join('')}</div></section>
@@ -395,6 +401,30 @@ function showMastery(topic,p) {
     ${feedback || (queue.length ? drillForm(queue[0],topic) : '<p class="notice">All mastery levels complete. Keep reviewing in Daily 10.</p>')}</div>`
 }
 
+function learningFlow(steps,label) {
+  return `<ol class="learning-flow" aria-label="${html(label)}">${steps.map((step,index) =>
+    `<li><small>${['Start with','Do this','You get'][index]}</small><strong>${html(step)}</strong></li>`).join('')}</ol>`
+}
+
+function foundationExample(lesson) {
+  return `<p>${html(lesson.why)}</p>
+    ${learningFlow(lesson.flow,lesson.title+' diagram')}
+    <pre><code>${html(lesson.example)}</code></pre>
+    <details><summary>Try a quick recall</summary><p>${html(lesson.check)}</p>
+      <details><summary>Compare with the explanation</summary><p>${html(lesson.answer)}</p></details>
+    </details>`
+}
+
+function toolFoundationPage(kind) {
+  if (!Object.hasOwn(toolFoundations,kind)) return unavailablePage()
+  const track = toolFoundations[kind]
+  return `<div class="reading">${link('← My Learning','learning','back-link')}${heading(track.title,track.intro)}
+    ${track.lessons.map((lesson,index) => `<details class="card foundation-lesson" ${index === 0 ? 'open' : ''}>
+      <summary>${html(lesson.title)}</summary>${foundationExample(lesson)}
+      ${link('Try a lab that uses this skill','labs/'+kind+'/'+lesson.task,'secondary')}</details>`).join('')}
+    ${link('Browse '+handsOn[kind].title+' tasks','labs/'+kind+'/tasks','secondary')}</div>`
+}
+
 function labPage(p,kind,index) {
   if (!Object.hasOwn(handsOn,kind)) {
     return heading('Hands-on Labs','Build sales reports, check deliveries, and plan inventory in a sheet or editor.') +
@@ -402,6 +432,7 @@ function labPage(p,kind,index) {
       const completed = p.labs[id] || []
       const next = lab.tasks.findIndex((_,i) => !completed.includes(i+1))+1
       return `<article class="module card"><h2>${lab.title}</h2><p>${completed.length} of ${lab.tasks.length} tasks passed</p>
+       ${link('Learn or refresh '+lab.title,'foundations/'+id)}
        ${link('Open '+lab.title+' lab','labs/'+id+'/'+(next || 1),'secondary')}
        ${link('Browse '+lab.title+' tasks','labs/'+id+'/tasks','text-link')}</article>`
     }).join('')}</div>`
@@ -418,6 +449,8 @@ function labPage(p,kind,index) {
   const task = tasks[index-1]
   if (!task) return labPage(p)
   const dataset = practiceData[task.dataset]
+  const foundation = labFoundation(kind,index)
+  const draft = readJourneyDraft('lab-'+kind+'-'+index)
   const grid = kind === 'excel' ? sheetTable(dataset?.rows || salesRows,true) : ''
   const tools = kind === 'excel'
     ? dataset ? `<p>Work in the editable sheet below. You can also save a copy of the source data.</p>${action('Download CSV','practice-csv:'+task.dataset,'secondary')}`
@@ -427,23 +460,25 @@ function labPage(p,kind,index) {
       : `<details class="card"><summary>Dataset tables</summary>${dataset
         ? `<p><code>${dataset.table}(${dataset.columns})</code></p>${sheetTable(dataset.rows)}`
         : '<p><code>customers(customer_id, name, region)</code></p><p><code>orders(order_id, customer_id, order_date, status, amount)</code></p>'}</details>`
-  return `<div class="reading">${link('← Hands-on Labs','labs','back-link')}${heading(title+' Lab','Task '+index+' of '+tasks.length)}
-    <section class="card lesson-content"><h2>${html(task.title)}</h2>
-      ${index === 1 ? `<p>${kind === 'excel' ? 'A formula starts with =. A range such as C2:C4 means all three cells from C2 through C4. Try =SUM(C2:C4) first and see what changes when you edit an amount.'
-        : kind === 'sql' ? 'A SELECT reads rows from a named table. Try SELECT order_id, amount FROM orders; first to see the data before adding filters or grouping.'
-        : 'A CSV has headers and rows. DictReader turns each row into a dictionary whose keys match the headers. Try print(rows[0]) after reading the file to inspect one row.'}</p>` : ''}
-      <p>${html(task.prompt)}</p>${tools}</section>
+  return `<div class="reading lab-reading">${link('← Hands-on Labs','labs','back-link')}${heading(title+' Lab','Task '+index+' of '+tasks.length)}
+    <div class="lab-workspace">
+    <aside class="card lab-brief" aria-label="Task instructions"><h2>${html(task.title)}</h2><p>${html(task.prompt)}</p></aside>
+    <details class="card foundation-lesson"><summary>Refresh the skill · ${html(foundation.title)}</summary>
+      ${foundationExample(foundation)}
+      ${link('Open '+title+' Foundations','foundations/'+kind,'secondary')}
+    </details>
+    <div class="lab-data">${tools}</div>
     <form class="card exercise" id="lab-form" data-kind="${kind}" data-index="${index}">
       ${grid}
       <label for="lab-source">${kind === 'excel' ? 'Formula' : title+' editor'}</label>
-      <textarea id="lab-source" name="source" rows="${kind === 'excel' ? 2 : 8}" maxlength="10000" required spellcheck="false" autocapitalize="off">${html(task.starter)}</textarea>
+      <textarea id="lab-source" name="source" rows="${kind === 'excel' ? 2 : 8}" maxlength="10000" required spellcheck="false" autocapitalize="off">${html(draft ?? task.starter)}</textarea>
       <button class="primary" type="submit">Run and check</button>
       <p id="lab-status" class="feedback" role="status"></p><pre id="lab-output" hidden></pre>
     </form>
     <details class="card"><summary>Show worked solution</summary><pre><code>${html(task.solution)}</code></pre></details>
     <div class="actions">${index > 1 ? link('Previous task','labs/'+kind+'/'+(index-1),'secondary') : ''}
     ${index < tasks.length ? link('Next task','labs/'+kind+'/'+(index+1),'secondary') : ''}
-    ${link('Browse all '+title+' tasks','labs/'+kind+'/tasks','secondary')}</div></div>`
+    ${link('Browse all '+title+' tasks','labs/'+kind+'/tasks','secondary')}</div></div></div>`
 }
 
 function runLab(form,source) {
@@ -469,7 +504,7 @@ function runWorkbench(form,kind,source,onResult,journey=false) {
   labStop?.()
   let worker
   try {
-    worker = new Worker(new URL('./lab-worker.js?v=expanded-practice',import.meta.url),{type:'module'})
+    worker = new Worker(new URL('./lab-worker.js?v=visual-foundations',import.meta.url),{type:'module'})
   } catch {
     status.textContent = 'This browser could not start the lab. Your work is still in the editor.'
     return
@@ -494,7 +529,7 @@ function runWorkbench(form,kind,source,onResult,journey=false) {
   worker.addEventListener('message',event => {
     const {error,result} = event.data
     if (error) {finish('Check your input and try again.',error); return}
-    const rows = kind === 'sql' ? [result.columns,...result.rows] : kind === 'salesReport' ? result.rows : null
+    const rows = kind === 'sql' || kind === 'aiSql' ? [result.columns,...result.rows] : kind === 'salesReport' ? result.rows : null
     const text = rows ? rows.map(row => row.join(' | ')).join('\n') : String(kind === 'excel' ? result.actual : result)
     try {
       onResult(result,text,finish)
@@ -529,10 +564,37 @@ function runJourneyWork(form,data) {
 }
 
 function foundationsPage() {
-  return `<div class="reading">${link('← My Learning','learning','back-link')}${heading('Gen AI Foundations','A field guide for using AI on analyst work.')}
-    ${genAiFoundations.map(part => `<section class="card lesson-content"><h2>${html(part.title)}</h2><p>${html(part.text)}</p>
-      ${part.example ? `<blockquote>${html(part.example)}</blockquote>` : ''}<h3>Try it</h3><p>${html(part.action)}</p></section>`).join('')}
-    ${link('Test a query in the SQL lab','labs/sql/1','secondary')}</div>`
+  return `<div class="reading">${link('← My Learning','learning','back-link')}${heading('Gen AI Foundations','Draft a useful prompt, test the answer, and trace a claim to its source.')}
+    <section class="card lesson-content"><h2>Build a useful prompt</h2>
+      <p>Start with the analyst’s goal. Give the model the table columns and the business rule, then say what output you need. Add a small example you can check yourself.</p>
+      ${learningFlow(['“Get me revenue” is ambiguous','Add scope, columns and an expected test','A prompt you can test'], 'Prompt design')}
+      <form id="ai-prompt"><label for="ai-goal">Choose a task for the prompt</label>
+        <select id="ai-goal" name="goal">${Object.entries(aiPromptOptions).map(([key,item]) =>
+          `<option value="${key}">${html(item.label)}</option>`).join('')}</select>
+        <button class="primary" type="submit">Build prompt</button>
+        <pre id="ai-prompt-output" role="status" hidden></pre>
+      </form>
+      <details><summary>What data should go in a prompt?</summary><p>Use field names and synthetic examples. If the source includes customer names, phone numbers, or company records, use an approved tool and follow the organisation’s data rules. The prompt builder here uses sample data and sends nothing to an AI service.</p></details>
+    </section>
+    <section class="card lesson-content"><h2>Test and fix an AI-written query</h2>
+      <p>A draft calls the result completed revenue but sums all orders. Run it, compare the number with the business rule, then edit the query to count only completed sales.</p>
+      ${learningFlow(['Draft result: all order amounts','Filter to status = completed','Checked result: ₹770'], 'Verifying AI-generated SQL')}
+      <form id="ai-query" data-kind="sql">
+        <aside class="card lab-brief" aria-label="Task instructions"><h3>Your task</h3><p>Edit the query to sum completed orders only. The expected total is ₹770.</p></aside>
+        <label for="ai-query-source">SQL editor</label>
+        <textarea id="ai-query-source" name="source" rows="6" required maxlength="10000" spellcheck="false" autocapitalize="off">${html(readJourneyDraft('ai-query') ?? aiQueryDraft)}</textarea>
+        <button class="primary" type="submit">Run and compare</button>
+        <p id="lab-status" class="feedback" role="status"></p><pre id="lab-output" hidden></pre>
+      </form>
+      <p>The checker also runs your query after a ₹90 pending order becomes completed. The total should increase to ₹860 without changing the SQL.</p>
+      <details><summary>Walk through the fix</summary><p>WHERE removes canceled and pending rows before SUM runs. An output label is just a name. It does not filter the data.</p><pre><code>${html(aiQuerySolution)}</code></pre></details>
+    </section>
+    <section class="card lesson-content"><h2>Check what the AI cited</h2>
+      <p>When a tool searches documents before answering, it can retrieve an older rule. Open these two synthetic notes. Which note would support the number you send today?</p>
+      ${learningFlow(['Two versions of the same policy','Check dates and quote the applicable rule','Report a number with its evidence'], 'Checking sources')}
+      ${aiSourceCards.map(card => `<details><summary>${html(card.label)}</summary><blockquote>${html(card.rule)}</blockquote><p>${html(card.consequence)}</p></details>`).join('')}
+      <details><summary>Make this an analyst handoff</summary><p>Write one line with the number, the rule it follows and how you checked it. Example: “₹770 completed revenue, using the December finance rule. I filtered by completed status and matched the result to six paid orders.”</p></details>
+    </section></div>`
 }
 
 function showMixed(path,p) {
@@ -579,8 +641,9 @@ function practice(path,p,id) {
   const placement = state.preferences.level !== levels[0]
   return heading('Practice','Work with data in a sheet or code editor.') +
     `<section class="card lesson-content"><h2>Practice with real analyst tasks</h2>
-    <p>${Object.values(handsOn).reduce((total,lab) => total+lab.tasks.length,0)} tasks across sales, delivery operations, and store inventory. Start with a tool or browse the full task list.</p>
-    <div class="actions">${link('Browse all lab tasks','labs')}${link('Open your 50-day journey','journey','secondary')}${link('Open the spreadsheet','labs/excel/1','secondary')}${link('Open the SQL editor','labs/sql/1','secondary')}${link('Open the Python editor','labs/python/1','secondary')}</div></section>
+    <p>New to a tool or coming back after a break? Review the basics first. Each guide leads into the ${Object.values(handsOn).reduce((total,lab) => total+lab.tasks.length,0)} hands-on tasks across sales, delivery operations and store inventory.</p>
+    <div class="actions">${Object.entries(toolFoundations).map(([key,track]) => link(track.title,'foundations/'+key,'secondary')).join('')}
+      ${link('Browse all lab tasks','labs')}${link('Open your 50-day journey','journey','secondary')}</div></section>
     <details class="card"><summary>Review library · optional quizzes and cases</summary>
     <p>${total[0]} correct across ${total[1]} recorded review attempts.</p>
     <div class="actions">${link('Hands-on Labs','labs','secondary')}${link('Case Lab','cases','secondary')}</div>` +
@@ -769,7 +832,7 @@ function renderPage(moveFocus) {
     const p = state.progress
     const path = pathFor(pref,p)
     const pages = {
-      dashboard:() => dashboard(path,p), journey:() => journeyPage(p,id,id === '1' && subroute === 'replay'), learning:() => library(path,p,id), practice:() => practice(path,p,id), foundations:foundationsPage,
+      dashboard:() => dashboard(path,p), journey:() => journeyPage(p,id,id === '1' && subroute === 'replay'), learning:() => library(path,p,id), practice:() => practice(path,p,id), foundations:() => id ? toolFoundationPage(id) : foundationsPage(),
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
       check:() => Object.hasOwn(lessons,id) ? showLessonCheck(id,p) : library(path,p),
       interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), labs:() => labPage(p,id,Number(subroute || 1)), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
@@ -808,17 +871,21 @@ function route() {
 function readJourneyDraft(number) {
   if (journeyDrafts.has(number)) return journeyDrafts.get(number)
   try {
-    return sessionStorage.getItem(STORAGE+'-day-draft-'+number) || ''
+    const storage = isEditorDraft(number) ? localStorage : sessionStorage
+    return storage.getItem(STORAGE+'-day-draft-'+number) ?? undefined
   } catch {
-    return ''
+    return undefined
   }
 }
+const isEditorDraft = key => typeof key === 'string' && (key.startsWith('lab-') || key === 'ai-query')
 function writeJourneyDraft(number,notes) {
   journeyDrafts.set(number,notes)
   try {
     const key = STORAGE+'-day-draft-'+number
-    if (notes) sessionStorage.setItem(key,notes)
-    else sessionStorage.removeItem(key)
+    const persist = isEditorDraft(number)
+    const storage = persist ? localStorage : sessionStorage
+    if (notes || persist) storage.setItem(key,notes)
+    else storage.removeItem(key)
   } catch {
     // The in-memory draft still survives navigation in this tab.
   }
@@ -1026,6 +1093,22 @@ root.addEventListener('submit', event => {
 })
 
 function handleSubmit(form,data) {
+  if (form.id === 'ai-prompt') {
+    const output = form.querySelector('#ai-prompt-output')
+    output.textContent = makePracticePrompt(data.get('goal'))
+    output.hidden = !output.textContent
+    return
+  }
+  if (form.id === 'ai-query') {
+    runWorkbench(form,'aiSql',String(data.get('source')),(result,text,finish) => {
+      const passed = matchesLabResult('sql',result.rows,[[770]]) && matchesLabResult('sql',result.changedRows,[[860]])
+      const changed = result.changedRows.map(row => row.join(' | ')).join('\n')
+      finish(passed ? 'Both checks passed: ₹770 before and ₹860 after the pending order is completed.' :
+        'Check the completed-only filter. Your query should return ₹770 first and update to ₹860 on the changed data.',text+'\n\nAfter the pending order is completed:\n'+changed)
+    })
+    return
+  }
+
   if (form.id === 'preferences') {
     const previous = pathFor(state.preferences,state.progress)
     for (const select of form.querySelectorAll('select')) {
@@ -1186,6 +1269,8 @@ function handleSubmit(form,data) {
 root.addEventListener('input', event => {
   const input = event.target
   if (input.id === 'job-text') jobText = input.value
+  if (input.id === 'lab-source') writeJourneyDraft('lab-'+input.form.dataset.kind+'-'+input.form.dataset.index,input.value)
+  if (input.id === 'ai-query-source') writeJourneyDraft('ai-query',input.value)
   if (input.id === 'journey-notes') writeJourneyDraft(Number(input.form.dataset.day),input.value)
   if (input.form?.id === 'journey-form' && ['sales','orders','average','source'].includes(input.name)) {
     labStop?.()
