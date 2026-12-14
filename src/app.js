@@ -1,6 +1,7 @@
 import {mixedQuestion, answerMixed} from './mixed-practice.js'
-import {journeyDays, journeyPhases, nextJourneyDay, submitJourneyDay} from './journey.js'
+import {journeyDays, journeyPhases, nextJourneyDay, submitJourneyWork} from './journey.js?v=hands-on-foundations'
 import {journeyStarters,journeyWorkbook} from './journey-workbook.js'
+import {genAiFoundations} from './gen-ai-foundations.js'
 import {handsOn, salesRows, salesCsv, matchesLabResult} from './hands-on.js'
 import {difficultyLabels, practiceQuestion, updatePractice} from './adaptive-practice.js'
 import {setupSql, sqlLabs} from './sql-labs.js'
@@ -11,7 +12,7 @@ import {achievements} from './achievements.js'
 import {masteryTopics, masteryLevels, questions} from './questions.js'
 import {questionsAt, currentLevel, practiceTopics, dailyQuestions, dailyScore} from './mastery.js'
 import {roles, levels, coding, goals, lessons, skills, courses, projects, interview} from './catalog.js'
-import {STORAGE, defaults, load, restore, preferences, pathFor, streak, today, parseJob, customJobSkill, isCovered, revisions} from './core.js'
+import {STORAGE, defaults, load, restore, preferences, pathFor, streak, today, parseJob, customJobSkill, isCovered, revisions} from './core.js?v=hands-on-foundations'
 
 const root = document.querySelector('#app')
 let state = load(localStorage)
@@ -26,6 +27,7 @@ let openSettings = new Set()
 let storageError = ''
 let unsavedProgress = false
 const journeyDrafts = new Map()
+const checkedWork = new WeakMap()
 let answerMessage = ''
 let practiceFeedback = null
 let labStop = null
@@ -50,7 +52,7 @@ const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox
 const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const brand = `<div class="brand"><span class="brand-icon">${icon('logo',22)}</span><span>DataPath<small>ACADEMY</small></span></div>`
 const nav = {dashboard:['Home','home'], learning:['My Learning','book'], practice:['Practice','practice'], achievements:['Progress','trophy'], settings:['Settings','settings']}
-const navParent = {journey:'learning', lesson:'learning', check:'learning', projects:'learning', labs:'practice', cases:'practice', interview:'practice', revision:'practice'}
+const navParent = {journey:'learning', foundations:'learning', lesson:'learning', check:'learning', projects:'learning', labs:'practice', cases:'practice', interview:'practice', revision:'practice'}
 const roleIcons = ['sign','screen','sign','screen','users','target','sign','screen','settings','screen','target']
 const onboarding = [
   ['role','What role are you aiming for?','Choose a career goal to shape your curriculum.',Object.entries(roles).map(([id, data],i) => [id,data[0],roleIcons[i]])],
@@ -110,6 +112,23 @@ function dashboard(path, p) {
     </section>`
 }
 
+function journeyEditor(item,kind) {
+  if (kind === 'audit') {
+    const rows = journeyPhases[0].csv.split('\n').map(line => line.split(','))
+    return `<p>Columns A–E hold the source. Write formulas for F2 and G2. The sheet fills them down and shows what they compute for each row.</p>
+      <div class="case-data" tabindex="0" role="region" aria-label="Source spreadsheet"><table>
+      <thead><tr><th scope="col">Row</th>${rows[0].map((cell,index) => `<th scope="col">${'ABCDE'[index]} · ${html(cell)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.slice(1).map((row,index) => `<tr><th scope="row">${index+2}</th>${row.map(cell => `<td>${html(cell) || '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <label for="audit-key">F2 · Order and line key</label><input id="audit-key" name="key" maxlength="240" spellcheck="false" value="${html(readJourneyDraft(item.number+'-key'))}">
+      <label for="audit-count">G2 · How often that key appears</label><input id="audit-count" name="count" maxlength="240" spellcheck="false" value="${html(readJourneyDraft(item.number+'-count'))}">`
+  }
+  const description = kind === 'sql' ? 'Run a SQLite query on orders and customers. The orders date column is order_date.'
+    : kind === 'python' ? 'Run Python here. This editor already has payments.csv.'
+    : 'Paste the formulas, results table, or transformation steps you built in your tool. Include enough for someone to reproduce a result.'
+  return `<p>${description}</p><label for="journey-source">${kind === 'sql' ? 'SQL editor' : kind === 'python' ? 'Python editor' : 'Your work sample'}</label>
+    <textarea id="journey-source" name="source" rows="6" maxlength="10000" spellcheck="false">${html(readJourneyDraft(item.number+'-source'))}</textarea>`
+}
+
 function journeyPage(p,id) {
   const next = nextJourneyDay(p.journey)
   const completed = Object.keys(p.journey).length
@@ -139,6 +158,8 @@ function journeyPage(p,id) {
   const chapter = journeyPhases[item.phaseIndex]
   const [walkthrough, practiceTask, practiceCheck] = journeyWorkbook[item.number-1]
   const saved = p.journey[item.number]
+  const work = p.journeyWork[item.number]
+  const kind = item.number === 1 ? 'audit' : [3,4].includes(item.phaseIndex) ? 'sql' : item.phaseIndex === 5 ? 'python' : ''
   const back = link('← 50-day journey','journey','back-link')
   if (!saved && next?.number !== item.number) {
     return `<div class="reading">${back}${heading('Day '+item.number+' · '+html(item.title))}
@@ -146,7 +167,7 @@ function journeyPage(p,id) {
       ${next ? link('Go to Day '+next.number,'journey/'+next.number) : ''}</div>`
   }
   return `<div class="reading">${back}${heading(html(item.title),'Day '+item.number+' of '+journeyDays.length+' · 60 minutes')}
-    <section class="card lesson-content"><h2>Read and follow an example <small>15 min</small></h2>
+    <section class="card lesson-content"><h2>Learn the basics and follow an example <small>15 min</small></h2>
       <p>${html(item.brief)}</p>
       <p>${html(walkthrough)}</p>
       ${journeyStarters[item.number] ? `<pre><code>${html(journeyStarters[item.number])}</code></pre>` : ''}
@@ -163,15 +184,17 @@ function journeyPage(p,id) {
       <details><summary>Compare your result</summary><p>${html(practiceCheck)}</p></details>
     </section>
     ${saved ? `<section class="card lesson-content"><h2>Day ${item.number} complete</h2><p>${html(item.explanation)}</p>
+      ${work ? `<h3>Your work</h3><pre>${html(work.source)}</pre>${work.output ? `<h3>Run output</h3><pre>${html(work.output)}</pre>` : ''}` : ''}
       <h3>Your notes</h3><p class="journey-notes">${html(saved)}</p>
       ${item.number < journeyDays.length ? link('Go to Day '+(item.number+1),'journey/'+(item.number+1)) : link('Review the full journey','journey')}
-    </section>` : `<form class="card lesson-content journey-check" id="journey-form" data-day="${item.number}">
-      <h2>Check and hand off your result <small>10 min</small></h2>
-      <label for="journey-answer">${html(item.question)}</label>
-      <input id="journey-answer" name="answer" type="number" step="any" inputmode="decimal" required>
+    </section>` : `<form class="card lesson-content journey-check" id="journey-form" data-day="${item.number}" data-kind="${kind}">
+      <h2>Your workbench and handoff <small>10 min review</small></h2>
+      ${journeyEditor(item,kind)}
+      ${kind ? `<button class="secondary" type="submit" name="run" formnovalidate>${kind === 'audit' ? 'Fill down and check formulas' : 'Run code'}</button>
+        <p id="lab-status" class="feedback" role="status"></p><pre id="lab-output" hidden></pre>` : ''}
       <label for="journey-notes">What did you build, what did you check, and what should the next person know?</label>
       <textarea id="journey-notes" name="notes" rows="4" minlength="15" maxlength="1500" placeholder="I built… I checked… One thing to watch for is…" required>${html(readJourneyDraft(item.number))}</textarea>
-      <button class="primary" type="submit">Check and finish day</button>
+      <button class="primary" type="submit">Save work and finish day</button>
       <p class="feedback" id="journey-feedback" role="status"></p>
     </form>`}
   </div>`
@@ -194,10 +217,11 @@ function library(path, p, course) {
       <h3>${link(html(lessons[id].title),'lesson/'+id,'text-link')}</h3>
       <p>${p.completed.includes(id) ? 'Completed' : p.lessonChecks[id]?.misses === attemptLimit ? 'Review required' : '3-question topic check'}${Object.hasOwn(sqlLabs,id) ? ' · Includes SQL lab' : ''}</p>
       <details><summary>What you’ll cover</summary><ul>${material[id].headings.map(title => `<li>${html(title)}</li>`).join('')}</ul></details>
-      ${link('Practice exercise','practice/'+id,'text-link')}
+      ${link('Optional review questions','practice/'+id,'text-link')}
     </li>`).join('')}</ol></section>`
   return heading('My Learning') +
     `<section class="card lesson-content"><h2>50-day analyst journey</h2><p>${Object.keys(p.journey).length} of ${journeyDays.length} days complete</p>${link('View full journey','journey')}</section>
+    <section class="card lesson-content"><h2>Gen AI Foundations</h2><p>Learn how to use AI to draft, test and explain analysis.</p>${link('Read the guide','foundations','secondary')}</section>
     <details class="card"><summary>Recommended lessons for your role</summary><div class="list">${lessonRows(path.session,path,p) || empty('You’re caught up on required and recommended lessons.')}</div></details>
     <section><h2>Course library</h2><div class="list">${Object.entries(courses).map(([id,title]) => `<a class="list-row" href="#learning/${id}"><span class="row-icon">${icon('book',18)}</span><span class="row-main"><strong>${html(title)}</strong><small>${byCourse(id).filter(key => p.completed.includes(key)).length} of ${byCourse(id).length} lessons complete</small></span>${icon('chevron',18)}</a>`).join('')}</div></section>
     <section><h2>Apply what you’ve learned</h2>${link('Projects','projects','secondary')}</section>
@@ -244,10 +268,9 @@ function showLesson(id, path, p) {
     ${todo.length ? `<div class="notice">Suggested prerequisites <div>${todo.map(key => link(html(lessons[key].title),'lesson/'+key,'text-link')).join(' · ')}</div></div>` : ''}
     ${review ? '<p class="notice">Review the sections and worked example below before taking a fresh topic check.</p>' : ''}
     <article class="card lesson-content">
+      <h2>Foundations</h2>
+      ${item.content.map((paragraph,i) => `<section class="lesson-section"><h3>${html(content.headings[i])}</h3><p>${html(paragraph)}</p></section>`).join('')}
       <section class="lesson-section"><h2>Worked example</h2><p>${html(content.worked)}</p></section>
-      <details><summary>Lesson guide</summary>
-        ${item.content.map((paragraph,i) => `<section class="lesson-section"><h3>${html(content.headings[i])}</h3><p>${html(paragraph)}</p></section>`).join('')}
-      </details>
       ${Object.hasOwn(sqlLabs,id) ? link('Run SQL in the lab','labs/sql/'+(Object.keys(sqlLabs).indexOf(id)+1),'secondary')
         : id === 'excel' || id === 'lookup' ? link('Open Excel lab','labs/excel/'+(id === 'lookup' ? 3 : 1),'secondary')
         : item.course === 'programming' ? link('Run Python in the lab','labs/python/'+({python:1,pythonfilter:2,pythongroup:3,pythonrank:4,pythonvalidate:4})[id],'secondary') : ''}
@@ -256,7 +279,7 @@ function showLesson(id, path, p) {
     <section class="card lesson-content lesson-assessment"><h2>Topic check</h2>
       <p>${done ? 'This topic is complete.' : 'Answer all three questions correctly to complete the topic. Two misses on one question send you back to review.'}</p>
       <div class="actions">${done ? `<span class="done">${icon('check',18)} Completed</span>` : action(review ? 'Retake topic check' : check ? 'Resume topic check' : 'Start topic check','start-check:'+id)}
-      ${link('Practice this lesson','practice/'+id,'secondary')}
+      ${link('Optional review questions','practice/'+id,'secondary')}
       ${action(p.bookmarks.includes(id) ? 'Remove bookmark' : 'Bookmark','bookmark:'+id,'quiet')}</div>
     </section>
     ${done && path.next ? link('Next path lesson '+icon('arrow',17),'lesson/'+path.next,'text-link') : ''}</div>`
@@ -348,15 +371,22 @@ function labPage(kind,index) {
   if (!task) return labPage()
   const grid = kind === 'excel' ? `<div class="case-data" role="region" tabindex="0" aria-label="Excel cell data"><table>
     <thead><tr><th scope="col">Row</th>${['A','B','C','D'].map(col => `<th scope="col">${col}</th>`).join('')}</tr></thead>
-    <tbody>${salesRows.map((row,i) => `<tr><th scope="row">${i+1}</th>${row.map(cell => `<td>${html(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''
+    <tbody>${salesRows.map((row,i) => `<tr><th scope="row">${i+1}</th>${row.map((cell,col) => `<td>${i && [1,2].includes(col)
+      ? `<input name="sheet-cell" ${col === 2 ? 'type="number" step="any"' : 'maxlength="30"'} aria-label="${'ABCD'[col]+(i+1)}" value="${html(cell)}">`
+      : html(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''
   const tools = kind === 'excel'
     ? '<p>Use the Excel-compatible formula checker or open the workbook in Microsoft Excel.</p><a class="secondary" href="./src/assets/datapath-excel.xlsx" download>Download Excel workbook</a>'
     : kind === 'python'
       ? `<details class="card"><summary>View sales.csv</summary><pre>${html(salesCsv)}</pre></details>`
       : '<details class="card"><summary>Dataset tables</summary><p><code>customers(customer_id, name, region)</code></p><p><code>orders(order_id, customer_id, order_date, status, amount)</code></p></details>'
   return `<div class="reading">${link('← Hands-on Labs','labs','back-link')}${heading(title+' Lab','Task '+index+' of '+tasks.length)}
-    <section class="card lesson-content"><h2>${html(task.title)}</h2><p>${html(task.prompt)}</p>${grid}${tools}</section>
+    <section class="card lesson-content"><h2>${html(task.title)}</h2>
+      ${index === 1 ? `<p>${kind === 'excel' ? 'A formula starts with =. A range such as C2:C4 means all three cells from C2 through C4. Try =SUM(C2:C4) first and see what changes when you edit an amount.'
+        : kind === 'sql' ? 'A SELECT reads rows from a named table. Try SELECT order_id, amount FROM orders; first to see the data before adding filters or grouping.'
+        : 'A CSV has headers and rows. DictReader turns each row into a dictionary whose keys match the headers. Try print(rows[0]) after reading the file to inspect one row.'}</p>` : ''}
+      <p>${html(task.prompt)}</p>${tools}</section>
     <form class="card exercise" id="lab-form" data-kind="${kind}" data-index="${index}">
+      ${grid}
       <label for="lab-source">${kind === 'excel' ? 'Formula' : title+' editor'}</label>
       <textarea id="lab-source" name="source" rows="${kind === 'excel' ? 2 : 8}" maxlength="10000" required spellcheck="false" autocapitalize="off">${html(task.starter)}</textarea>
       <button class="primary" type="submit">Run and check</button>
@@ -370,10 +400,21 @@ function labPage(kind,index) {
 function runLab(form,source) {
   const {kind,index} = form.dataset
   const task = handsOn[kind].tasks[Number(index)-1]
+  const payload = kind === 'excel' ? JSON.stringify({formula:source,values:new FormData(form).getAll('sheet-cell')}) : source
+  runWorkbench(form,kind,payload,(result,text,finish) => {
+    const actual = kind === 'sql' ? result.rows : result
+    const correct = kind === 'excel' ? result.valid : matchesLabResult(kind,actual,task.expected)
+    if (correct) withLatestState(() => save(true))
+    finish(correct ? 'Result matches. Task passed.' : 'Result differs. Check the task requirements and try again.',text)
+  })
+}
+
+function runWorkbench(form,kind,source,onResult,journey=false) {
   const status = form.querySelector('#lab-status')
   const output = form.querySelector('#lab-output')
   const button = form.querySelector('button')
-  const worker = new Worker(new URL('./lab-worker.js',import.meta.url),{type:'module'})
+  labStop?.()
+  const worker = new Worker(new URL('./lab-worker.js?v=hands-on-foundations',import.meta.url),{type:'module'})
   button.disabled = true
   status.textContent = kind === 'python' ? 'Starting Python and running your code…' : 'Running…'
   output.hidden = true
@@ -392,13 +433,41 @@ function runLab(form,source) {
   worker.addEventListener('message',event => {
     const {error,result} = event.data
     if (error) {finish('Check your input and try again.',error); return}
-    const actual = kind === 'sql' ? result.rows : result
-    const text = kind === 'sql' ? [result.columns,...result.rows].map(row => row.join(' | ')).join('\n') : String(result)
-    const correct = matchesLabResult(kind,actual,task.expected)
-    if (correct) withLatestState(() => save(true))
-    finish(correct ? 'Result matches. Task passed.' : 'Result differs. Check the task requirements and try again.',text)
+    const rows = kind === 'sql' ? [result.columns,...result.rows] : kind === 'audit' ? result.rows : null
+    const text = rows ? rows.map(row => row.join(' | ')).join('\n') : String(kind === 'excel' ? result.actual : result)
+    onResult(result,text,finish)
   },{once:true})
-  worker.postMessage({kind,source})
+  worker.postMessage({kind,source,journey,taskIndex:Number(form.dataset.index)-1})
+}
+
+function runJourneyWork(form,data) {
+  const {kind} = form.dataset
+  const audit = kind === 'audit'
+  const fields = audit ? {key:data.get('key')?.trim(),count:data.get('count')?.trim()} : {source:data.get('source')?.trim()}
+  const status = form.querySelector('#lab-status')
+  checkedWork.delete(form)
+  if (Object.values(fields).some(value => !value)) {
+    status.textContent = audit ? 'Enter both formulas to run the sheet.' : 'Enter code to run first.'
+    return
+  }
+  const payload = audit ? JSON.stringify(fields) : fields.source
+  const source = audit ? 'F2  '+fields.key+'\nG2  '+fields.count : payload
+  runWorkbench(form,kind,payload,(result,text,finish) => {
+    if (audit && !result.valid) {
+      finish('Check F and G. F should combine order and line. G should count that exact key across the sheet.',text)
+      return
+    }
+    if (!text.trim()) {finish('The program ran. Print or return the result you want to save.');return}
+    checkedWork.set(form,{source,output:text.slice(0,8000)})
+    finish(audit ? 'Formulas passed on the source and a changed row.' : 'Code ran. Compare the output with the task before saving.',text)
+  },true)
+}
+
+function foundationsPage() {
+  return `<div class="reading">${link('← My Learning','learning','back-link')}${heading('Gen AI Foundations','A field guide for using AI on analyst work.')}
+    ${genAiFoundations.map(part => `<section class="card lesson-content"><h2>${html(part.title)}</h2><p>${html(part.text)}</p>
+      ${part.example ? `<blockquote>${html(part.example)}</blockquote>` : ''}<h3>Try it</h3><p>${html(part.action)}</p></section>`).join('')}
+    ${link('Test a query in the SQL lab','labs/sql/1','secondary')}</div>`
 }
 
 function showMixed(path,p) {
@@ -443,10 +512,13 @@ function practice(path,p,id) {
   }
   const dailyCount = Object.keys(dailySession(path,p).answers).length
   const placement = state.preferences.level !== levels[0]
-  return heading('Practice',`${total[0]} correct across ${total[1]} recorded attempts.`) +
+  return heading('Practice','Work with data in a sheet or code editor.') +
     `<section class="card lesson-content"><h2>Practice with real analyst tasks</h2>
-    <p>Clean a messy export, run a query, or explain a result using practice data. Each journey day includes an example to follow and a changed case to try on your own.</p>
-    <div class="actions">${link('Open your 50-day journey','journey')}${link('Hands-on Labs','labs','secondary')}${link('Case Lab','cases','secondary')}</div></section>` +
+    <p>Start with a worked example in the journey, or open the tool you want to practise with. Run your work and inspect the result.</p>
+    <div class="actions">${link('Open your 50-day journey','journey')}${link('Open the spreadsheet','labs/excel/1','secondary')}${link('Open the SQL editor','labs/sql/1','secondary')}${link('Open the Python editor','labs/python/1','secondary')}</div></section>
+    <details class="card"><summary>Review library · optional quizzes and cases</summary>
+    <p>${total[0]} correct across ${total[1]} recorded review attempts.</p>
+    <div class="actions">${link('Hands-on Labs','labs','secondary')}${link('Case Lab','cases','secondary')}</div>` +
     `<section class="card lesson-content"><h2>Mixed Practice</h2><p>Keep going at your level with a mix of role topics and material to review.</p>
     ${link(p.mixed.count ? 'Continue mixed practice' : 'Start mixed practice','practice/mixed')}</section>
     <section class="card lesson-content"><h2>Daily 10</h2><p>Practice your current topic, revisit earlier material and review missed questions. ${dailyCount} of 10 answered today.</p>
@@ -460,7 +532,7 @@ function practice(path,p,id) {
     }).join('')}</div></section>
     <details class="card"><summary>Recommended exercises</summary>${path.gaps.length ? `<p>Required topics without an exercise · ${path.gaps.map(key => html(skills[key].label)).join(', ')}.</p>` : ''}<div class="list">${lessonRows(path.practice,path,p,'practice') || empty('Explore exercises in the library.')}</div></details>
     ${placement ? `<section><h2>Optional placement check</h2><p>Try these foundation questions to identify what to review. Placement leaves lesson completion to you.</p><div class="list">${lessonRows(path.practice.filter(key => lessons[key].prerequisites.length === 0).slice(0,4),path,p,'practice')}</div></section>` : ''}
-    <details class="card"><summary>Complete practice library</summary><div class="list">${lessonRows(Object.keys(lessons),path,p,'practice')}</div></details>`
+    <details class="card"><summary>Complete practice library</summary><div class="list">${lessonRows(Object.keys(lessons),path,p,'practice')}</div></details></details>`
 }
 
 function interviewPage(path,p,id) {
@@ -619,7 +691,7 @@ function render(moveFocus = false) {
     const p = state.progress
     const path = pathFor(pref,p)
     const pages = {
-      dashboard:() => dashboard(path,p), journey:() => journeyPage(p,id), learning:() => library(path,p,id), practice:() => practice(path,p,id),
+      dashboard:() => dashboard(path,p), journey:() => journeyPage(p,id), learning:() => library(path,p,id), practice:() => practice(path,p,id), foundations:foundationsPage,
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
       check:() => Object.hasOwn(lessons,id) ? showLessonCheck(id,p) : library(path,p),
       interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), labs:() => labPage(id,Number(subroute || 1)), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
@@ -844,8 +916,11 @@ root.addEventListener('submit', event => {
   event.preventDefault()
   const form = event.target
   const data = new FormData(form)
+  const run = event.submitter?.name === 'run'
   withLatestState(() => {
-    if (root.contains(form) && state.preferences) handleSubmit(form,data)
+    if (!root.contains(form) || !state.preferences) return
+    if (form.id === 'journey-form' && run) runJourneyWork(form,data)
+    else handleSubmit(form,data)
   })
 })
 
@@ -868,14 +943,20 @@ function handleSubmit(form,data) {
   }
   if (form.id === 'journey-form') {
     const number = Number(form.dataset.day)
-    const result = submitJourneyDay(state.progress.journey,number,data.get('answer'),data.get('notes'))
+    const work = form.dataset.kind ? checkedWork.get(form) : {source:data.get('source')?.trim().slice(0,10000),output:''}
+    const result = submitJourneyWork(state.progress.journey,number,data.get('notes'),work)
     if (result.error) {
-      root.querySelector('#journey-feedback').textContent = result.error
+      root.querySelector('#journey-feedback').textContent = form.dataset.kind && !work
+        ? 'Run your current work before saving the day.' : result.error
       return
     }
     state.progress.journey[number] = result.notes
+    state.progress.journeyWork[number] = result.work
     save(true)
-    if (!unsavedProgress) writeJourneyDraft(number,'')
+    if (!unsavedProgress) {
+      writeJourneyDraft(number,'')
+      for (const field of ['key','count','source']) writeJourneyDraft(number+'-'+field,'')
+    }
     render(true)
     return
   }
@@ -1003,6 +1084,15 @@ root.addEventListener('input', event => {
   const input = event.target
   if (input.id === 'job-text') jobText = input.value
   if (input.id === 'journey-notes') writeJourneyDraft(Number(input.form.dataset.day),input.value)
+  if (input.form?.id === 'journey-form' && ['key','count','source'].includes(input.name)) {
+    labStop?.()
+    checkedWork.delete(input.form)
+    writeJourneyDraft(input.form.dataset.day+'-'+input.name,input.value)
+    const status = input.form.querySelector('#lab-status')
+    if (status) status.textContent = ''
+    const output = input.form.querySelector('#lab-output')
+    if (output) output.hidden = true
+  }
 })
 window.addEventListener('hashchange', () => {
   if (location.hash === '#main') {

@@ -266,7 +266,7 @@ test('topic practice has independent prompts and adapts after a right or wrong a
 })
 
 test('the 50-day journey has ten complete phases and only unlocks in order', async () => {
-  const {journeyDays,journeyPhases,nextJourneyDay,submitJourneyDay,studySessionMinutes} = await import('../src/journey.js')
+  const {journeyDays,journeyPhases,nextJourneyDay,submitJourneyWork,studySessionMinutes} = await import('../src/journey.js')
   assert.equal(journeyDays.length,50)
   assert.equal(studySessionMinutes*journeyDays.length,3000)
   assert.equal(journeyPhases.length,10)
@@ -277,13 +277,15 @@ test('the 50-day journey has ten complete phases and only unlocks in order', asy
   const p = newState().progress
   const notes = 'I checked the total and reconciled the source.'
   assert.equal(nextJourneyDay(p.journey).number,1)
-  assert.ok(submitJourneyDay(p.journey,2,'3',notes).error)
-  assert.ok(submitJourneyDay(p.journey,1,'8',notes).error)
-  assert.ok(submitJourneyDay(p.journey,1,'7',' ').error)
+  const work = {source:'=SUM(C2:C10)',output:'1120'}
+  assert.ok(submitJourneyWork(p.journey,2,notes,work).error)
+  assert.ok(submitJourneyWork(p.journey,1,notes,null).error)
+  assert.ok(submitJourneyWork(p.journey,1,' ',work).error)
   for (const item of journeyDays) {
-    const answer = submitJourneyDay(p.journey,item.number,String(item.answer),notes)
+    const answer = submitJourneyWork(p.journey,item.number,notes,work)
     assert.equal(answer.notes,notes)
     p.journey[item.number] = answer.notes
+    p.journeyWork[item.number] = answer.work
   }
   assert.equal(nextJourneyDay(p.journey),undefined)
   const migrated = restore({version:6,preferences:{role:'data-analyst',time:120},progress:{completed:['excel']}})
@@ -292,6 +294,7 @@ test('the 50-day journey has ten complete phases and only unlocks in order', asy
   assert.equal(Object.hasOwn(migrated.preferences,'time'),false)
   assert.deepEqual(restore({version:7,progress:{journey:{1:notes,3:notes}}}).progress.journey,{1:notes})
   assert.equal(Object.keys(restore({version:7,progress:p}).progress.journey).length,50)
+  assert.deepEqual(restore({version:8,progress:p}).progress.journeyWork[1],work)
 })
 
 test('mixed practice streams new role-aware questions, revisits mistakes and adapts', async () => {
