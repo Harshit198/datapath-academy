@@ -246,7 +246,12 @@ pre {overflow:auto;padding:12px;background:#f2f3ec;border-radius:8px}
 .journey-check input {max-width:180px}
 .journey-notes {white-space:pre-wrap;overflow-wrap:anywhere}
 .onboard-actions {display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}
-.progress-card #feedback-open {margin-top:14px}
+.dashboard-actions {display:flex;align-items:center;gap:10px;flex:none}
+.dashboard-actions [data-feedback-slot]:empty {display:none}
+@media (max-width:660px) {
+  .dashboard-head {flex-direction:column}
+  .dashboard-actions {flex-wrap:wrap}
+}
 #site-feedback {width:min(640px,calc(100% - 32px));max-height:90vh;padding:20px;border:1px solid var(--line);border-radius:12px;background:white;color:var(--ink)}
 #site-feedback::backdrop {background:#17282088}
 .feedback-dialog-header {display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px}
