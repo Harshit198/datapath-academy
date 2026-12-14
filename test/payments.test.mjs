@@ -13,11 +13,13 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
   const start = Date.UTC(2026,11,13,10,15)
   let now = start
   let orderRequests = 0
+  let providerFails = true
   let payment = {id:'pay_demo',order_id:'order_demo',amount:2100,currency:'INR',method:'upi',status:'authorized'}
   const service = paymentService({
     store,keySecret,webhookSecret,keyId:'rzp_test_fixture',clock:() => now,
     gateway:{
       async create(body) {
+        if (providerFails) throw new PaymentError(500,'Provider unavailable.')
         orderRequests++
         assert.equal(body.amount,offer.amount)
         assert.equal(body.currency,'INR')
@@ -38,20 +40,26 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
   const request = (path,method='GET',token='alice',data,headers={}) => fetch(base+path,{
     method,headers:{...(token ? {Authorization:'Bearer '+token} : {}),...headers},body:data
   })
-  const verify = (signature,token='alice') => request('/api/verify','POST',token,JSON.stringify({
+  const verify = (signature,token='alice') => request('/api/verify-payment','POST',token,JSON.stringify({
     razorpay_order_id:'order_demo',razorpay_payment_id:'pay_demo',razorpay_signature:signature
   }))
   const webhook = (event,signature) => request('/api/razorpay/webhook','POST',null,event,{'x-razorpay-signature':signature})
   const realSignature = sign(keySecret,'order_demo|pay_demo')
   const expiry = new Date(start+60*86400000).toISOString()
   try {
-    assert.equal((await request('/api/orders','POST',null)).status,401)
+    assert.equal((await request('/api/create-order','POST',null)).status,401)
     assert.equal((await request('/api/config')).status,200)
     const html = await (await request('/')).text()
     assert.match(html,/₹21/)
     assert.match(html,/60-day access/)
-    const [first,second] = await Promise.all([request('/api/orders','POST'),request('/api/orders','POST')])
-    assert.deepEqual(await first.json(),{orderId:'order_demo',keyId:'rzp_test_fixture',amount:2100,currency:'INR'})
+    assert.equal((await request('/api/create-order','POST','alice',JSON.stringify({amount:99}))).status,400)
+    assert.equal((await request('/api/create-order','POST','alice',JSON.stringify({amount:2500}))).status,400)
+    assert.equal((await request('/api/create-order','POST','alice',JSON.stringify({currency:'USD'}))).status,400)
+    assert.equal((await request('/api/create-order','POST')).status,500)
+    providerFails = false
+    assert.equal((await request('/api/verify-payment','POST','alice','{}')).status,400)
+    const [first,second] = await Promise.all([request('/api/create-order','POST'),request('/api/create-order','POST')])
+    assert.deepEqual(await first.json(),{order_id:'order_demo',keyId:'rzp_test_fixture',amount:2100,currency:'INR'})
     assert.equal(second.status,201)
     assert.equal(orderRequests,1)
     assert.equal((await verify(realSignature,'bob')).status,404)
@@ -71,7 +79,7 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
     now += 86400000
     assert.equal((await webhook(event,sign(webhookSecret,event))).status,200)
     assert.deepEqual(await (await request('/api/access')).json(),{active:true,expiresAt:expiry})
-    assert.equal((await request('/api/orders','POST')).status,409)
+    assert.equal((await request('/api/create-order','POST')).status,409)
     assert.deepEqual(await (await request('/api/access','GET','bob')).json(),{active:false,expiresAt:null})
     now = start+60*86400000
     assert.deepEqual(await (await request('/api/access')).json(),{active:false,expiresAt:expiry})

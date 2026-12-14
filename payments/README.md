@@ -6,9 +6,14 @@ The offer is ₹21 INR for 60 days. A learner signs in with Google, then pays on
 
 1. Create or open the merchant's Razorpay account and switch to Test Mode. Generate a test key ID and secret. Do not use a live key. Set capture behavior to automatic for the test account if the dashboard offers the setting.
 2. Use a Firebase project with Google sign-in enabled. Add the test checkout's exact hostname to Authentication → Settings → Authorized domains. Add `localhost` explicitly for a local test if it is not listed. Copy the public web app configuration.
-3. Copy `payments/env.example` to `.payments.env`. Set the test values privately and use a writable database path. This server requires Node.js 22.13 or newer. Run `npm run payments:test` and open `http://localhost:8088/`. If localhost resolves to IPv6 only, use an authorized loopback hostname supported by Firebase or set the appropriate local bind address.
+3. Copy `payments/env.example` to `.env`. Set the test values privately and use a writable database path. This server requires Node.js 22.13 or newer. Run `npm run payments:test` and open `http://localhost:8088/`. If localhost resolves to IPv6 only, use an authorized loopback hostname supported by Firebase or set the appropriate local bind address.
 4. For webhook testing, use a private staging deployment with an HTTPS URL. Register `/api/razorpay/webhook` for `payment.captured` in Razorpay Test Mode. Use a unique webhook signing secret and configure the same value in staging. The signed checkout callback can also verify capture by querying Razorpay, which supports local tests without an inbound webhook.
 5. Test with Razorpay's supported UPI test flow. Confirm the dashboard shows a simulated successful capture and the checkout shows the expected expiry. Check failed and canceled payments and repeat the webhook to confirm access does not extend twice. Run `npm test` for offline tests with a fake payment provider.
+
+## Checkout API
+
+- `POST /api/create-order` requires a Firebase bearer token. The server sets the amount to 2100 paise, uses INR and generates the receipt. It returns `order_id`, `amount`, `currency` and the public Razorpay key ID.
+- `POST /api/verify-payment` requires the same learner account. Send the three fields returned by Razorpay's success handler. The server verifies the signature and the captured payment before activating access.
 
 ## Production boundary
 

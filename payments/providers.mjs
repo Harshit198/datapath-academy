@@ -1,20 +1,23 @@
+import Razorpay from 'razorpay'
 import {PaymentError,paymentId} from './access.mjs'
 
 export function razorpayGateway(keyId,keySecret) {
-  const authorization = 'Basic '+Buffer.from(keyId+':'+keySecret).toString('base64')
-  async function request(endpoint,body) {
-    const response = await fetch('https://api.razorpay.com/v1/'+endpoint,{
-      method:body ? 'POST' : 'GET', headers:{authorization,'Content-Type':'application/json'},
-      body:body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(12000)
-    })
-    if (!response.ok) throw new PaymentError(502,'Razorpay is unavailable. Try again.')
-    return response.json()
+  const client = new Razorpay({key_id:keyId,key_secret:keySecret})
+  client.api.rq.defaults.timeout = 12000
+
+  async function request(operation) {
+    try {
+      return await operation()
+    } catch {
+      throw new PaymentError(500,'Razorpay could not complete the request. Try again.')
+    }
   }
+
   return {
-    create:body => request('orders',body),
+    create:body => request(() => client.orders.create(body)),
     payment:id => {
       if (!paymentId.test(id)) throw new PaymentError(400,'Invalid payment ID.')
-      return request('payments/'+id)
+      return request(() => client.payments.fetch(id))
     }
   }
 }

@@ -71,17 +71,20 @@ async function initialize() {
     const release = () => {paymentPending = false; pay.disabled = false}
     try {
       await loadCheckout()
-      const order = await request('/api/orders',{})
-      new window.Razorpay({
-        key:order.keyId,order_id:order.orderId,amount:order.amount,currency:order.currency,
+      const order = await request('/api/create-order',{})
+      const checkout = new window.Razorpay({
+        key:order.keyId,order_id:order.order_id,amount:order.amount,currency:order.currency,
         name:'DataPath Academy',description:'60-day access pass (test)',
         config:{display:{blocks:{upi:{name:'Pay with UPI',instruments:[{method:'upi'}]}},sequence:['block.upi'],preferences:{show_default_blocks:false}}},
-        modal:{ondismiss:() => {release(); status.textContent = 'Checkout closed.'}},
+        modal:{ondismiss:() => {
+          release()
+          status.textContent = 'Checkout canceled. You can try again.'
+        }},
         async handler(response) {
           status.textContent = 'Verifying payment…'
           try {
             for (let attempt=0;attempt<6;attempt++) {
-              const verified = await request('/api/verify',response)
+              const verified = await request('/api/verify-payment',response)
               if (verified.active) {
                 await showAccess(auth.currentUser)
                 return
@@ -96,7 +99,11 @@ async function initialize() {
             release()
           }
         }
-      }).open()
+      })
+      checkout.on('payment.failed',() => {
+        status.textContent = 'Payment failed. Retry in Razorpay or close checkout to start again.'
+      })
+      checkout.open()
     } catch (error) {
       reportError(error)
       release()

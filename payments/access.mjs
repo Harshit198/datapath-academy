@@ -98,13 +98,15 @@ export function paymentService({store,gateway,keySecret,webhookSecret,keyId,cloc
         pending = createOrder(owner).finally(() => creating.delete(owner))
         creating.set(owner,pending)
       }
-      return {orderId:await pending,keyId,amount:offer.amount,currency:offer.currency}
+      return {order_id:await pending,keyId,amount:offer.amount,currency:offer.currency}
     },
     async verify(owner,body) {
       const {razorpay_order_id:order,razorpay_payment_id:id,razorpay_signature:signature} = body
-      if (!orderId.test(order || '') || !paymentId.test(id || '') || store.find(order)?.owner !== owner) {
-        throw new PaymentError(404,'Unknown order.')
+      if (typeof order !== 'string' || !orderId.test(order) || typeof id !== 'string' || !paymentId.test(id) ||
+          typeof signature !== 'string' || !signature) {
+        throw new PaymentError(400,'Order ID, payment ID, and signature are required.')
       }
+      if (store.find(order)?.owner !== owner) throw new PaymentError(404,'Unknown order.')
       if (!signatureMatches(keySecret,order+'|'+id,signature)) throw new PaymentError(400,'Invalid checkout signature.')
       const payment = await gateway.payment(id)
       if (payment.id !== id || payment.order_id !== order) throw new PaymentError(422,'Payment does not match the order.')

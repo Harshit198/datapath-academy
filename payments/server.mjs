@@ -44,10 +44,20 @@ export function checkoutServer({service,authenticate,firebase}) {
         return json(200,service.webhook(await body(req),req.headers['x-razorpay-signature']))
       }
       if ((req.method === 'GET' && path === '/api/access') ||
-          (req.method === 'POST' && ['/api/orders','/api/verify'].includes(path))) {
+          (req.method === 'POST' && ['/api/create-order','/api/verify-payment'].includes(path))) {
         const uid = await authenticate(req.headers.authorization)
         if (path === '/api/access') return json(200,service.status(uid))
-        if (path === '/api/orders') return json(201,await service.order(uid))
+        if (path === '/api/create-order') {
+          const raw = await body(req)
+          const {amount,currency} = raw.length ? parseObject(raw) : {}
+          if (amount !== undefined && (!Number.isSafeInteger(amount) || amount < 100)) {
+            throw new PaymentError(400,'Amount must be an integer of at least 100 paise.')
+          }
+          if (amount !== undefined && amount !== offer.amount || currency !== undefined && currency !== offer.currency) {
+            throw new PaymentError(400,'The access pass costs ₹21 INR.')
+          }
+          return json(201,await service.order(uid))
+        }
         return json(200,await service.verify(uid,parseObject(await body(req))))
       }
       return json(404,{error:'Not found.'})

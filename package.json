@@ -7,7 +7,7 @@
     "build": "node build.mjs",
     "test": "node --test test/core.test.js test/payments.test.mjs",
     "test:browser": "node test/browser.mjs",
-    "payments:test": "node --env-file=.payments.env payments/server.mjs"
+    "payments:test": "node --env-file=.env payments/server.mjs"
   },
   "devDependencies": {
     "playwright": "^1.66.0"
@@ -16,6 +16,7 @@
     "esbuild": "0.25.12",
     "fast-formula-parser": "1.0.19",
     "pyodide": "0.29.3",
+    "razorpay": "2.9.8",
     "sql.js": "1.17.0"
   }
 }
