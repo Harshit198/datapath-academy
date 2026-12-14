@@ -1,9 +1,9 @@
 // Each day has a model to follow, a changed input to try, and an independent check.
 export const journeyWorkbook = [
   [
-    'Open the CSV in Excel or Sheets. Think of each order as a basket and each line as an item in that basket. A10 lines 1 and 2 are two separate purchases on the same order. Create a Key column with =A2&"/"&B2 and fill down. Next to it use =COUNTIF($F$2:$F$9,F2) to see how often that key occurs. Keep the original eight rows in a Raw tab; build your checks on a copy.',
-    'Make a copy of your working tab and add A10, line 3, North, complete, 15. Extend the COUNTIF search range through row 10, then rerun the key check. Write a two-line note explaining when two rows with the same order ID are legitimate.',
-    'The new line gives A10 a third valid key. Distinct keys rise from seven to eight, and A14/1 is still the only key repeated.'
+    'The store owner needs three numbers: money collected, number of paid orders, and average paid order value.',
+    'Confirm order 105 as paid and rerun the report. Update the numbers you send to the store owner.',
+    'Paid sales rise to ₹4,030 across six orders. The average is ₹671.67 when rounded.'
   ],
   [
     'On a copy of the source, create Clean region with =PROPER(TRIM(C2)) and Clean status with =LOWER(TRIM(D2)). Fill both formulas down. The spaces around the raw value for A11 disappear and the result is South. Keep the original columns so each change can be checked against the source.',
@@ -253,7 +253,6 @@ export const journeyWorkbook = [
 ]
 
 export const journeyStarters = {
-  1: 'F2  =A2&"/"&B2\nG2  =COUNTIF($F$2:$F$9,F2)',
   16: `SELECT order_id, order_date, amount
 FROM orders
 WHERE status = 'completed'
