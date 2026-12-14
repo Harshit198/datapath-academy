@@ -7,9 +7,20 @@
 <title>DataPath Academy</title>
 <link rel="stylesheet" href="./src/style.css">
 <script type="module" src="./src/app.js"></script>
+<script type="module" src="./src/site-feedback.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <div id="app"></div>
+<footer class="site-feedback">
+  <button type="button" id="feedback-open" class="secondary" hidden>Give feedback</button>
+</footer>
+<dialog id="site-feedback" aria-labelledby="feedback-title">
+  <form method="dialog" class="feedback-dialog-header">
+    <h2 id="feedback-title">Give feedback</h2>
+    <button type="submit" class="secondary">Close</button>
+  </form>
+  <div id="feedback-body"></div>
+</dialog>
 </body>
 </html>
