@@ -322,3 +322,28 @@ form[aria-busy="true"] #lab-status::before {content:"";display:inline-block;widt
   .first-report-metrics {grid-template-columns:1fr}
   .first-report-metrics > div {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 }
+
+.foundation-lesson > summary {font-size:1.05rem;color:var(--ink)}
+.learning-flow {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;list-style:none;padding:0}
+.learning-flow > li {position:relative;margin:0;padding:12px;background:var(--light);border-radius:12px;line-height:1.45;min-width:0}
+.learning-flow > li:not(:last-child)::after {content:"→";display:grid;place-items:center;position:absolute;top:50%;right:-18px;width:18px;transform:translateY(-50%);color:var(--green);font-weight:800}
+.learning-flow small,.learning-flow strong {display:block}
+.learning-flow strong {font-size:.9rem;margin-top:3px}
+.lab-reading {max-width:900px}
+.lab-workspace {min-width:0}
+.lab-brief {position:sticky;top:12px;z-index:1;padding:12px 16px;margin-bottom:14px;background:var(--card);border-inline-start:4px solid var(--green);max-height:32svh;overflow:auto}
+.lab-brief h2 {font-size:1rem}
+.lab-brief p {margin-top:3px;font-size:.88rem}
+.lab-data {margin:12px 0}
+#lab-form textarea,#lab-form button {scroll-margin-block-start:115px}
+#ai-prompt button,#ai-query button {margin-top:8px}
+@media (max-width:660px) {
+  .lab-brief {top:62px;padding:9px 12px}
+  .lab-brief p {line-height:1.4}
+  #lab-form textarea,#lab-form button {scroll-margin-block-start:100px}
+}
+@media (max-width:480px) {
+  .learning-flow {grid-template-columns:1fr;gap:12px}
+  .learning-flow > li {padding:9px 12px}
+  .learning-flow > li:not(:last-child)::after {content:"↓";top:auto;right:auto;left:14px;bottom:-12px;height:12px;transform:none}
+}
