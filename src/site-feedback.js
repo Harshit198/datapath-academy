@@ -3,7 +3,42 @@ const dialog = document.querySelector('#site-feedback')
 const content = document.querySelector('#feedback-body')
 const destination = document.querySelector('meta[name="datapath-feedback"]')?.content?.trim()
 
-if (destination) {
+const endpoint = document.querySelector('meta[name="datapath-feedback-endpoint"]')?.content
+
+if (endpoint) {
+  const form = document.createElement('form')
+  form.innerHTML = `<label for="feedback-message">What worked, or where did you get stuck?</label>
+    <p id="feedback-hint">You can leave feedback anonymously. Please avoid personal details.</p>
+    <textarea id="feedback-message" name="message" aria-describedby="feedback-hint" maxlength="1500" required></textarea>
+    <div hidden><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <button type="submit" class="primary">Send feedback</button>
+    <p role="status"></p>`
+  const button = form.querySelector('button')
+  const status = form.querySelector('[role="status"]')
+  form.addEventListener('submit',async event => {
+    event.preventDefault()
+    button.disabled = true
+    status.textContent = 'Sending…'
+    try {
+      const response = await fetch(endpoint,{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(Object.fromEntries(new FormData(form))),
+        signal:AbortSignal.timeout(12000)
+      })
+      if (!response.ok) throw new Error('Feedback was not saved.')
+      form.reset()
+      status.textContent = 'Thanks! Your feedback was sent.'
+    } catch {
+      status.textContent = 'We couldn’t confirm delivery. Please try again.'
+    } finally {
+      button.disabled = false
+    }
+  })
+  content.append(form)
+  trigger.hidden = false
+  trigger.addEventListener('click',() => dialog.showModal())
+} else if (destination) {
   let rendered = false
   const link = document.createElement('a')
   if (/^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/.test(destination)) {
