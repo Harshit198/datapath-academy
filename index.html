@@ -6,16 +6,14 @@
 <meta name="theme-color" content="#f7f5f0">
 <meta name="datapath-feedback-endpoint" content="https://datapath-academy-feedback.bestsky256.chatgpt.site/feedback">
 <title>DataPath Academy</title>
-<link rel="stylesheet" href="./src/style.css?v=feedback-toolbar">
-<script type="module" src="./src/app.js"></script>
+<link rel="stylesheet" href="./src/style.css?v=feedback-card">
+<script type="module" src="./src/app.js?v=feedback-card"></script>
 <script type="module" src="./src/site-feedback.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<div class="site-feedback">
-  <button type="button" id="feedback-open" class="secondary" hidden>Give feedback</button>
-</div>
 <div id="app"></div>
+<div hidden><button type="button" id="feedback-open" class="secondary" hidden>Give feedback</button></div>
 <dialog id="site-feedback" aria-labelledby="feedback-title">
   <form method="dialog" class="feedback-dialog-header">
     <h2 id="feedback-title">Give feedback</h2>

@@ -61,10 +61,11 @@ const action = (label, data, css = 'primary', extra = '') => `<button type="butt
 const link = (label, route, css = 'primary') => `<a class="${css}" href="#${route}">${label}</a>`
 const empty = message => `<p class="empty">${message}</p>`
 const heading = (title, small = '') => `<header class="page-head"><h1>${title}</h1>${small ? `<p>${small}</p>` : ''}</header>`
+const feedbackButton = document.querySelector('#feedback-open')
 
 function wizard() {
   const [field, title, description, options] = onboarding[step]
-  return `<div class="onboard"><header class="onboard-head">${brand}${action('Skip setup','skip','quiet')}</header>
+  return `<div class="onboard"><header class="onboard-head">${brand}<div class="onboard-actions"><span data-feedback-slot></span>${action('Skip setup','skip','quiet')}</div></header>
     <main id="main" class="onboard-main" tabindex="-1">
       <div class="onboard-meta"><span>YOUR LEARNING PATH</span><span>Step ${step+1} of ${onboarding.length}</span></div>
       <div class="steps" role="progressbar" aria-label="Setup progress" aria-valuenow="${step+1}" aria-valuemin="1" aria-valuemax="${onboarding.length}">${onboarding.map((_,i) => `<span class="${i <= step ? 'filled' : ''}"></span>`).join('')}</div>
@@ -97,6 +98,7 @@ function dashboard(path, p) {
       <article class="progress-card"><div class="progress-icon">${icon('sign',22)}</div><h2>Path progress</h2>
         <strong class="percent">${percent}%</strong><progress max="100" value="${percent}" aria-label="50-day journey completion"></progress>
         <p>${completed} of ${journeyDays.length} days complete</p>
+        <div data-feedback-slot></div>
       </article>
     </section>
     <section><div class="section-heading"><h2>Courses for your role</h2></div>
@@ -619,6 +621,7 @@ function render(moveFocus = false) {
       <div class="sidebar-footer"><span class="footer-icon">${icon('target',18)}</span><div><small>YOUR CAREER GOAL</small><strong>${html(path.role)}</strong></div></div>
     </aside><main class="main" id="main" tabindex="-1">${storageError ? `<p class="notice" role="alert">${html(storageError)}</p>` : ''}${(Object.hasOwn(pages,page) ? pages[page] : pages.dashboard)()}</main></div>`
   }
+  if (feedbackButton) root.querySelector('[data-feedback-slot]')?.append(feedbackButton)
   if (moveFocus) {
     window.scrollTo(0,0)
     document.querySelector('main')?.focus()
