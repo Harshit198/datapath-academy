@@ -1,5 +1,6 @@
 import {mixedQuestion, answerMixed} from './mixed-practice.js'
 import {journeyDays, journeyPhases, nextJourneyDay, submitJourneyDay} from './journey.js'
+import {journeyStarters,journeyWorkbook} from './journey-workbook.js'
 import {handsOn, salesRows, salesCsv, matchesLabResult} from './hands-on.js'
 import {difficultyLabels, practiceQuestion, updatePractice} from './adaptive-practice.js'
 import {setupSql, sqlLabs} from './sql-labs.js'
@@ -114,7 +115,7 @@ function journeyPage(p,id) {
   const completed = Object.keys(p.journey).length
   const item = /^[1-9]\d?$/.test(id ?? '') ? journeyDays[Number(id)-1] : undefined
   if (!item) {
-    return heading('50-day analyst journey','One hour a day · 50 hours planned') +
+    return heading('50-day analyst journey','Each day, follow a worked example, build something with data, and check your result.') +
       `<section class="card lesson-content"><h2>${completed} of ${journeyDays.length} days complete</h2>
         <progress max="${journeyDays.length}" value="${completed}" aria-label="Journey progress"></progress>
         ${next ? link('Start Day '+next.number+' '+icon('arrow',17),'journey/'+next.number) : '<p>Your capstone is complete. Review your work below.</p>'}</section>
@@ -136,6 +137,7 @@ function journeyPage(p,id) {
       }).join('')}</section>`
   }
   const chapter = journeyPhases[item.phaseIndex]
+  const [walkthrough, practiceTask, practiceCheck] = journeyWorkbook[item.number-1]
   const saved = p.journey[item.number]
   const back = link('← 50-day journey','journey','back-link')
   if (!saved && next?.number !== item.number) {
@@ -144,25 +146,31 @@ function journeyPage(p,id) {
       ${next ? link('Go to Day '+next.number,'journey/'+next.number) : ''}</div>`
   }
   return `<div class="reading">${back}${heading(html(item.title),'Day '+item.number+' of '+journeyDays.length+' · 60 minutes')}
-    <section class="card lesson-content"><h2>Your brief <small>10 min</small></h2>
+    <section class="card lesson-content"><h2>Read and follow an example <small>15 min</small></h2>
       <p>${html(item.brief)}</p>
-      ${link('Open supporting lesson or activity',item.resource,'secondary')}
+      <p>${html(walkthrough)}</p>
+      ${journeyStarters[item.number] ? `<pre><code>${html(journeyStarters[item.number])}</code></pre>` : ''}
       <details class="journey-data"><summary>View practice data</summary>
-        <pre>${html(chapter.csv)}</pre>${action('Download CSV','journey-csv:'+item.phaseIndex,'secondary')}
+        ${action('Download CSV','journey-csv:'+item.phaseIndex,'secondary')}<pre>${html(chapter.csv)}</pre>
       </details>
+      ${link('Open supporting lesson or activity',item.resource,'secondary')}
     </section>
-    <section class="card lesson-content"><h2>Build something <small>35 min</small></h2>
+    <section class="card lesson-content"><h2>Do the analyst task <small>25 min</small></h2>
       <ol>${item.tasks.map(task => `<li>${html(task)}</li>`).join('')}</ol>
+    </section>
+    <section class="card lesson-content"><h2>Try it with a change <small>10 min</small></h2>
+      <p>${html(practiceTask)}</p>
+      <details><summary>Compare your result</summary><p>${html(practiceCheck)}</p></details>
     </section>
     ${saved ? `<section class="card lesson-content"><h2>Day ${item.number} complete</h2><p>${html(item.explanation)}</p>
       <h3>Your notes</h3><p class="journey-notes">${html(saved)}</p>
       ${item.number < journeyDays.length ? link('Go to Day '+(item.number+1),'journey/'+(item.number+1)) : link('Review the full journey','journey')}
     </section>` : `<form class="card lesson-content journey-check" id="journey-form" data-day="${item.number}">
-      <h2>Verify and reflect <small>15 min</small></h2>
+      <h2>Check and hand off your result <small>10 min</small></h2>
       <label for="journey-answer">${html(item.question)}</label>
       <input id="journey-answer" name="answer" type="number" step="any" inputmode="decimal" required>
-      <label for="journey-notes">What did you build or verify?</label>
-      <textarea id="journey-notes" name="notes" rows="4" minlength="15" maxlength="1500" placeholder="Record your result, a control you ran, or a decision you made." required>${html(readJourneyDraft(item.number))}</textarea>
+      <label for="journey-notes">What did you build, what did you check, and what should the next person know?</label>
+      <textarea id="journey-notes" name="notes" rows="4" minlength="15" maxlength="1500" placeholder="I built… I checked… One thing to watch for is…" required>${html(readJourneyDraft(item.number))}</textarea>
       <button class="primary" type="submit">Check and finish day</button>
       <p class="feedback" id="journey-feedback" role="status"></p>
     </form>`}
@@ -436,12 +444,15 @@ function practice(path,p,id) {
   const dailyCount = Object.keys(dailySession(path,p).answers).length
   const placement = state.preferences.level !== levels[0]
   return heading('Practice',`${total[0]} correct across ${total[1]} recorded attempts.`) +
+    `<section class="card lesson-content"><h2>Practice with real analyst tasks</h2>
+    <p>Clean a messy export, run a query, or explain a result using practice data. Each journey day includes an example to follow and a changed case to try on your own.</p>
+    <div class="actions">${link('Open your 50-day journey','journey')}${link('Hands-on Labs','labs','secondary')}${link('Case Lab','cases','secondary')}</div></section>` +
     `<section class="card lesson-content"><h2>Mixed Practice</h2><p>Keep going at your level with a mix of role topics and material to review.</p>
     ${link(p.mixed.count ? 'Continue mixed practice' : 'Start mixed practice','practice/mixed')}</section>
     <section class="card lesson-content"><h2>Daily 10</h2><p>Practice your current topic, revisit earlier material and review missed questions. ${dailyCount} of 10 answered today.</p>
     ${link(dailyCount === 10 ? 'Review today’s answers' : dailyCount ? 'Continue Daily 10' : 'Start Daily 10','practice/daily')}</section>
     <section><h2>Practice activities</h2><div class="actions">
-      ${link('Hands-on Labs','labs','secondary')}${link('Case Lab','cases','secondary')}${link('Interview Prep','interview','secondary')}${link('Revision','revision','secondary')}
+      ${link('Interview Prep','interview','secondary')}${link('Revision','revision','secondary')}
     </div></section>
     <section><h2>Topic mastery</h2><div class="list">${practiceTopics(path).map(topic => {
       const level = currentLevel(topic,p.drills)

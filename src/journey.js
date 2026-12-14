@@ -11,10 +11,10 @@ A13,1,East,complete,
 A14,1,East,complete,0
 A14,1,East,complete,0
 A15,1,South,pending,90`,[
-    day('What does one row represent?','Finance sent a raw order-line extract. Before calculating revenue, inspect the two IDs and decide what a single row represents.',[
-      'Make a short field dictionary for the five columns. Assign each field a type and identify which column may be missing.',
-      'Compare order A10 and order A14. Mark legitimate multiple lines and suspected duplicate keys separately.',
-      'Write your proposed unique key and count distinct order-line keys. Record one question for the source owner.'
+    day('What does one row represent?','Your manager sends you a store export and asks for a sales total. Before you add anything, check which rows are separate items and which ones might have been copied twice.',[
+      'Make a working copy. Write a short description of each column: order ID, item line number, region, status and amount. Note which column has a blank.',
+      'Fill in the Key and COUNTIF formulas from the example. Find the two A10 items and the repeated A14 item. Highlight the repeated key without deleting anything from the original file.',
+      'Count each order-and-line key once. Save your working sheet and write one question you would ask the person who sent the file.'
     ],'How many distinct order-line keys are present?',7,'Eight raw rows include a repeated A14/1 key. The remaining seven keys are distinct.','lesson/quality'),
     day('Standardize labels without losing the source','A dashboard split South into separate categories because one file has extra spaces and inconsistent case.',[
       'Keep the raw sheet or file untouched. Add cleaned columns that trim the region and normalize region and status to a consistent case.',
@@ -26,10 +26,10 @@ A15,1,South,pending,90`,[
       'After removing the repeated A14/1 row, make a mini quality report with counts for each category.',
       'Draft a decision on whether the blank row should be quarantined for revenue calculations.'
     ],'How many rows have an unknown amount after removing the duplicate?',1,'A13/1 is the single unknown. A14/1 is an explicit zero.','lesson/quality'),
-    day('Build the first clean sales file','Deliver a reproducible version that preserves the business grain and flags unresolved values.',[
-      'Normalize labels and remove one copy of the confirmed duplicate. Keep unresolved A13/1 in an exception list.',
-      'Filter to completed rows with known amounts, then calculate the total independently from the raw file.',
-      'Write a reconciliation showing starting rows, rows removed or excluded, and final completed revenue.'
+    day('Build the first clean sales file','Finance needs a sales total it can trace back to the export. Keep a clean copy for reporting and a short list of everything you left out.',[
+      'Clean up the region and status labels. Keep one copy of A14/1 and list A13/1 as an order line with a missing amount.',
+      'Filter the clean copy to completed rows with known amounts. Sum those amounts, then add the eligible rows by hand from the raw file to check that both totals agree.',
+      'Write down the starting row count, which rows you removed or excluded, and the final amount. A teammate should be able to explain every row.'
     ],'What is the verified known completed revenue?',230,'A10 contributes 120 + 30, A11 contributes 80, and A14 contributes 0. The blank, canceled, and pending amounts do not contribute.','lesson/excelcontrols'),
     day('Explain what the clean file can tell you','The manager wants one revenue figure and a decision on whether it can be published.',[
       'Create a one-row control summary and a separate list of exclusions. Identify the unknown row that may change revenue later.',
@@ -302,7 +302,7 @@ T6,Low,Support,12,24`,[
       'Write a story with an actor, action and business outcome. State the scope and thresholds.',
       'Create tests for past threshold, exactly at threshold, and missing priority. Make expected behavior observable.',
       'Check your examples against a High ticket with a wait time of eight hours.'
-    ],'How many hours must a High ticket wait to be one full hour past the threshold?',9,'The High threshold is eight hours. Nine hours is one full hour past it.','lesson/acceptance'),
+    ],'On the first run, how many distinct tickets should generate an alert in this snapshot?',3,'T1, T3 and T5 each qualify for one alert. Running the same check again on this snapshot should generate no duplicate alerts.','lesson/acceptance'),
     day('Choose a practical fix and defend it','Two changes are proposed: an alert and a routing redesign. Make a case for what gets tested first.',[
       'Compare expected impact, effort, dependencies and uncertainty. Specify a decision owner.',
       'Estimate the scale of the current problem using the data, then define a success metric and measurement window.',
