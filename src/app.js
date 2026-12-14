@@ -3,6 +3,9 @@ import {journeyDays, journeyPhases, nextJourneyDay, submitJourneyWork} from './j
 import {journeyStarters,journeyWorkbook} from './journey-workbook.js'
 import {aiPromptOptions,aiQueryDraft,aiQuerySolution,aiSourceCards,makePracticePrompt} from './gen-ai-foundations.js'
 import {toolFoundations,labFoundation} from './tool-foundations.js'
+import {demoOrders,workshop,workshopModes} from './workshop.js'
+import {renderWorkshop} from './workshop-view.js'
+import {accessDays,studyMinutes,studySlots,studyPlan} from './study-plan.js'
 import {firstReport,practiceData,rowsToCsv} from './practice-data.js'
 import {showRecovery} from './recovery.js'
 import {handsOn, salesRows, salesCsv, matchesLabResult} from './hands-on.js'
@@ -29,6 +32,7 @@ try {
 let draft = {...defaults}
 let step = 0
 let selected = false
+let demoFeedback = ''
 let jobReview = []
 let jobText = ''
 let roleNotice = ''
@@ -38,6 +42,7 @@ let unsavedProgress = false
 const journeyDrafts = new Map()
 const checkedWork = new WeakMap()
 const pendingForms = new WeakSet()
+const assistedMissions = new Set()
 let answerMessage = ''
 let practiceFeedback = null
 let labStop = null
@@ -62,8 +67,21 @@ const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox
 const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const brand = `<div class="brand"><span class="brand-icon">${icon('logo',22)}</span><span>DataPath<small>ACADEMY</small></span></div>`
 const nav = {dashboard:['Home','home'], learning:['My Learning','book'], practice:['Practice','practice'], achievements:['Progress','trophy'], settings:['Settings','settings']}
-const navParent = {journey:'learning', foundations:'learning', lesson:'learning', check:'learning', projects:'learning', labs:'practice', cases:'practice', interview:'practice', revision:'practice'}
+const navParent = {journey:'learning', workshop:'learning', plan:'learning', foundations:'learning', lesson:'learning', check:'learning', projects:'learning', labs:'practice', cases:'practice', interview:'practice', revision:'practice'}
 const roleIcons = ['sign','screen','sign','screen','users','target','sign','screen','settings','screen','target']
+const roleExamples = {
+  'data-analyst':'Compare store performance using spreadsheets, SQL and charts.',
+  'mis-executive':'Prepare tomorrow’s attendance or sales report in Excel.',
+  'mis-analyst':'Investigate an unexpected KPI change in a recurring report.',
+  'reporting-analyst':'Reconcile source data and refresh a Power BI report.',
+  'business-analyst':'Ask stakeholders what is missing, then write testable requirements.',
+  'associate-analyst':'Check an export, calculate a metric and explain the result.',
+  'junior-data-analyst':'Validate an Excel file and answer a team question using SQL.',
+  'power-bi-analyst':'Model related tables and test a measure across filters.',
+  'operations-analyst':'Find where deliveries miss their promised time and suggest a change.',
+  'visualization-analyst':'Turn a metrics table into charts that show what changed.',
+  unsure:'Try the spreadsheet workshop and a short reporting case before choosing.'
+}
 const onboarding = [
   ['role','What role are you aiming for?','Choose a career goal to shape your curriculum.',Object.entries(roles).map(([id, data],i) => [id,data[0],roleIcons[i]])],
   ['level','What’s your current skill level?','We’ll use this to order your lessons and suggest a placement check.',levels.map(v => [v,v,'sign'])],
@@ -80,12 +98,23 @@ function wizard() {
   const [field, title, description, options] = onboarding[step]
   return `<div class="onboard"><header class="onboard-head">${brand}<div class="onboard-actions"><span data-feedback-slot></span>${action('Skip setup','skip','quiet')}</div></header>
     <main id="main" class="onboard-main" tabindex="-1">
+      ${step === 0 ? `<section class="card lesson-content"><h2>Try your first store check</h2>
+        <p>Which orders actually brought in money? Select the rows to calculate today’s collections.</p>
+        <form id="onboard-demo"><fieldset><legend class="sr-only">Select paid orders</legend>
+          ${demoOrders.map(([id,status,amount]) => `<label class="option"><input type="checkbox" name="order" value="${id}"> Order ${id} · ${status} · ₹${amount}</label>`).join('')}
+        </fieldset><button class="secondary" type="submit">Check my total</button><p role="status">${html(demoFeedback)}</p></form></section>` : ''}
       <div class="onboard-meta"><span>YOUR LEARNING PATH</span><span>Step ${step+1} of ${onboarding.length}</span></div>
       <div class="steps" role="progressbar" aria-label="Setup progress" aria-valuenow="${step+1}" aria-valuemin="1" aria-valuemax="${onboarding.length}">${onboarding.map((_,i) => `<span class="${i <= step ? 'filled' : ''}"></span>`).join('')}</div>
       ${heading(title,description)}
+      ${field === 'role' ? `<details class="card"><summary>What do these roles do?</summary><dl>${options.map(([id,label]) =>
+        `<dt><strong>${html(label)}</strong></dt><dd>${html(roleExamples[id])}</dd>`).join('')}</dl></details>` : ''}
       <fieldset class="options ${step === 0 ? 'role-options' : ''}"><legend class="sr-only">${title}</legend>
         ${options.map(([id,label,symbol]) => `<label class="option"><input type="radio" name="onboarding" value="${html(id)}" ${selected && draft[field] === id ? 'checked' : ''}><span class="option-icon">${icon(symbol,19)}</span><span>${html(label)}</span><span class="radio-mark"></span></label>`).join('')}
       </fieldset>
+      ${step === onboarding.length-1 ? `<div class="form-grid">
+        <label>Study time${dropdown('dailyMinutes',studyMinutes.map(m => [m,m+' minutes']),draft.dailyMinutes)}</label>
+        <label>Workshop language${dropdown('language',[['en','English'],['hi-Latn','Hinglish']],draft.language)}</label>
+      </div>` : ''}
       <footer class="wizard-footer">${step ? action('Back','back','quiet') : '<span></span>'}${action((step === onboarding.length - 1 ? 'Build my learning path' : 'Continue') + icon('arrow',17),'next','primary',selected ? '' : 'disabled')}</footer>
       ${storageError ? `<p role="alert">${html(storageError)}</p>` : ''}
     </main></div>`
@@ -105,7 +134,8 @@ function dashboard(path, p) {
       <article class="resume"><div class="resume-content">
         <div class="eyebrow">50-DAY ANALYST JOURNEY</div><h2>${next ? html(next.title) : 'Journey complete'}</h2>
         ${next ? `<p>Day ${next.number} of ${journeyDays.length} · One hour</p>
-        ${link((completed ? 'Continue with Day ' : 'Start Day ')+next.number+' '+icon('arrow',18),'journey/'+next.number,'primary resume-button')}`
+        ${link((completed ? 'Continue with Day ' : 'Start Day ')+next.number+' '+icon('arrow',18),
+          next.number === 1 && state.preferences.level === levels[0] && state.preferences.modes.excel !== 'practice' ? 'workshop' : 'journey/'+next.number,'primary resume-button')}`
         : link('Review your journey','journey','primary resume-button')}
       </div><div class="resume-decoration" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></article>
       <article class="progress-card"><div class="progress-icon">${icon('sign',22)}</div><h2>Path progress</h2>
@@ -113,6 +143,10 @@ function dashboard(path, p) {
         <p>${completed} of ${journeyDays.length} days complete</p>
       </article>
     </section>
+    <section class="card lesson-content"><h2>Your next study session</h2>
+      <p>${state.preferences.dailyMinutes} minutes available. ${path.next ? 'Next role-based topic: '+html(lessons[path.next].title)+
+        (lessons[path.next].minutes > state.preferences.dailyMinutes ? '. Read the first explanation now and continue in your next session.' : '.') : 'You’re caught up with the role-based recommendations.'}</p>
+      <div class="actions">${link('Open study plan','plan')}${link('Quick revision','revision','secondary')}${link('Store sales workshop','workshop','secondary')}</div></section>
     <section class="dashboard-courses"><div class="section-heading"><h2>Courses for your role</h2></div>
       <div class="module-grid">${modules.map(([id,title,ids]) => {
         const done = ids.filter(key => p.completed.includes(key)).length
@@ -138,7 +172,7 @@ function firstReportGuide(item) {
     <p><small lang="hi-Latn">Seedhi baat: jo payment aa gayi, wahi aaj ki collection mein jayegi.</small></p>
     <details class="journey-data"><summary>View practice data</summary>
       ${action('Download CSV','first-report-csv','secondary')}<pre>${html(rowsToCsv(firstReport))}</pre></details>
-    ${link('Open supporting lesson or activity',item.resource,'text-link')}
+    <div class="actions">${link('Learn the sheet step by step','workshop','secondary')}${link('Open supporting lesson or activity',item.resource,'text-link')}</div>
   </section>`
 }
 
@@ -316,6 +350,7 @@ function showLesson(id, path, p) {
         : id === 'excel' || id === 'lookup' ? link('Open Excel lab','labs/excel/'+(id === 'lookup' ? 3 : 1),'secondary')
         : item.course === 'programming' ? link('Run Python in the lab','labs/python/'+({python:1,pythonfilter:2,pythongroup:3,pythonrank:4,pythonvalidate:4})[id],'secondary') : ''}
     </article>
+    ${lessonHelp(id,item,content)}
     ${sqlLab(id)}
     <section class="card lesson-content lesson-assessment"><h2>Topic check</h2>
       <p>${done ? 'This topic is complete.' : 'Answer all three questions correctly to complete the topic. Two misses on one question send you back to review.'}</p>
@@ -415,14 +450,58 @@ function foundationExample(lesson) {
     </details>`
 }
 
+function lessonHelp(id,item,content) {
+  const key = 'workshop-reference-'+id
+  return `<details class="card"><summary>I need help understanding this</summary>
+    ${item.prerequisites.length ? `<p>Review first: ${item.prerequisites.map(key => link(html(lessons[key].title),'lesson/'+key,'text-link')).join(' · ')}.</p>` : ''}
+    <details><summary>Show a worked example</summary><p>${html(content.worked)}</p></details>
+    <details><summary>Save a personal reference note</summary>
+      <label>My note<textarea data-reference-note="${key}" maxlength="1000" rows="3">${html(readJourneyDraft(key) ?? '')}</textarea></label>
+      <small>Notes here autosave in this browser.</small>
+    </details></details>`
+}
+
+function learningModeSelector(kind,mode) {
+  return `<form id="learning-mode" data-tool="${kind}"><label>Learning mode
+    ${dropdown('mode',Object.entries(workshopModes),mode)}</label>
+    <button class="secondary" type="submit">Save learning mode</button></form>`
+}
+
 function toolFoundationPage(kind) {
   if (!Object.hasOwn(toolFoundations,kind)) return unavailablePage()
   const track = toolFoundations[kind]
+  const mode = state.preferences.modes[kind] || 'scratch'
   return `<div class="reading">${link('← My Learning','learning','back-link')}${heading(track.title,track.intro)}
-    ${track.lessons.map((lesson,index) => `<details class="card foundation-lesson" ${index === 0 ? 'open' : ''}>
-      <summary>${html(lesson.title)}</summary>${foundationExample(lesson)}
-      ${link('Try a lab that uses this skill','labs/'+kind+'/'+lesson.task,'secondary')}</details>`).join('')}
-    ${link('Browse '+handsOn[kind].title+' tasks','labs/'+kind+'/tasks','secondary')}</div>`
+    <section class="card lesson-content">${learningModeSelector(kind,mode)}</section>
+    ${mode === 'practice' ? link('Open independent tasks','labs/'+kind+'/tasks') :
+      track.lessons.map((lesson,index) => `<details class="card foundation-lesson" ${index === 0 ? 'open' : ''}>
+        <summary>${html(lesson.title)}</summary>${mode === 'quick'
+          ? `<pre><code>${html(lesson.example)}</code></pre><details><summary>Refresh the explanation</summary>${foundationExample(lesson)}</details>`
+          : foundationExample(lesson)}
+        ${link('Try a lab that uses this skill','labs/'+kind+'/'+lesson.task,'secondary')}</details>`).join('')}
+    ${kind === 'excel' ? link('Start the guided spreadsheet workshop','workshop','secondary') : ''}</div>`
+}
+
+function planPage(path,p,pref) {
+  const plan = studyPlan(path,lessons,pref.dailyMinutes,p.completed)
+  const due = revisions(path,p).length
+  const last = [...p.activity].sort().at(-1)
+  const missed = last ? (new Date(today())-new Date(last))/86400000 : 0
+  return `<div class="reading">${heading('Your study plan',html(path.role)+' · '+pref.dailyMinutes+' minutes per session')}
+    <section class="card lesson-content"><h2>A flexible ${accessDays}-day calendar</h2>
+    <p>Use ${studySlots.core} core sessions, ${studySlots.project} project and assessment sessions, ${studySlots.revision} revision sessions and ${studySlots.flex} flex days. If you miss a day, continue with the next unfinished topic and use a flex day when you need one.</p>
+    <p>Estimated time remaining for the selected core topics is ${plan.coreUsed} minutes including explanation, guided practice and independent work. The calendar also reserves ${plan.projectMinutes} minutes for projects and ${plan.revisionMinutes} for revision. These are planning estimates.</p>
+    <form id="plan-time"><label>Time you can study ${dropdown('dailyMinutes',studyMinutes.map(m => [m,m+' minutes']),pref.dailyMinutes)}</label>
+      <button class="secondary" type="submit">Update my plan</button></form>
+    ${plan.deferred.length ? `<p>${plan.deferred.length} role requirements or prerequisites sit beyond the current time budget. Start with the selected essentials and expand the plan as time allows.</p>` : ''}
+    ${path.gaps.length ? `<p>Coverage gaps for this role: ${path.gaps.map(key => html(skills[key].label)).join(', ')}.</p>` : ''}
+    ${due ? link('Review '+due+' due items','revision','secondary') : ''}</section>
+    ${missed >= 3 ? `<section class="card lesson-content"><h2>Pick up after a break</h2><p>Start with a quick recall or return to your first unfinished activity. You can use a flex day to make up time.</p>
+      <div class="actions">${link('Open revision','revision','secondary')}${link('Resume workshop','workshop','secondary')}</div></section>` : ''}
+    <section><h2>Essential topics in this plan</h2><div class="list">${lessonRows(plan.essential,path,p) || empty('Review the role settings for your next topics.')}</div></section>
+    <details class="card"><summary>Additional and deferred topics · ${plan.optional.length}</summary>
+      <p>These remain available when you want more practice or time to go deeper.</p><div class="list">${lessonRows(plan.optional,path,p)}</div></details>
+    ${link('Choose a project','projects','secondary')}</div>`
 }
 
 function labPage(p,kind,index) {
@@ -504,7 +583,7 @@ function runWorkbench(form,kind,source,onResult,journey=false) {
   labStop?.()
   let worker
   try {
-    worker = new Worker(new URL('./lab-worker.js?v=visual-foundations',import.meta.url),{type:'module'})
+    worker = new Worker(new URL('./lab-worker.js?v=guided-workshop',import.meta.url),{type:'module'})
   } catch {
     status.textContent = 'This browser could not start the lab. Your work is still in the editor.'
     return
@@ -529,8 +608,8 @@ function runWorkbench(form,kind,source,onResult,journey=false) {
   worker.addEventListener('message',event => {
     const {error,result} = event.data
     if (error) {finish('Check your input and try again.',error); return}
-    const rows = kind === 'sql' || kind === 'aiSql' ? [result.columns,...result.rows] : kind === 'salesReport' ? result.rows : null
-    const text = rows ? rows.map(row => row.join(' | ')).join('\n') : String(kind === 'excel' ? result.actual : result)
+    const rows = kind === 'sql' || kind === 'aiSql' ? [result.columns,...result.rows] : ['salesReport','transfer'].includes(kind) ? result.rows : null
+    const text = rows ? rows.map(row => row.join(' | ')).join('\n') : String(['excel','workshopFormula'].includes(kind) ? result.actual : result)
     try {
       onResult(result,text,finish)
     } catch {
@@ -554,7 +633,9 @@ function runJourneyWork(form,data) {
   const source = report ? 'Paid sales: '+fields.sales+'\nPaid orders: '+fields.orders+'\nAverage paid order: '+fields.average : payload
   runWorkbench(form,kind,payload,(result,text,finish) => {
     if (report && !result.valid) {
-      finish('Check that each formula uses the Paid status and covers rows 2 to 9. Open a hint if you need it.',text)
+      finish(result.includedUnpaid
+        ? 'Your sales formula adds the amount column correctly. It also includes pending and cancelled orders. Use the status in column C to keep only Paid rows.'
+        : 'Compare the report with the five paid rows in the sheet. The first result should total ₹3,490, count five paid orders and average ₹698. Use the worked examples beside each formula to check its range.',text)
       return
     }
     if (!text.trim()) {finish('The program ran. Print or return the result you want to save.');return}
@@ -776,7 +857,27 @@ function revisionPage(path,p) {
     const title = item.type === 'interview' ? interview[item.id][1] : lessons[item.id].title
     return `<a class="list-row" href="#${item.type}/${item.id}"><span class="row-icon">${icon('review',18)}</span><span class="row-main"><strong>${html(title)}</strong><small>${item.reason}</small></span>${icon('chevron',18)}</a>`
   }).join('')
-  return link('← Practice','practice','back-link') + heading('Revision','Incorrect answers appear immediately. Correct answers return for review after seven days.') + `<div class="list">${rows || empty('No reviews due. Practice or study to build a revision list.')}</div>`
+  const workshopNotes = workshop.filter(item => p.workshop[item.id])
+  const personalNotes = Object.entries(lessons).flatMap(([id,item]) => {
+    const note = readJourneyDraft('workshop-reference-'+id)
+    return note ? [{id,title:item.title,note}] : []
+  })
+  return link('← Practice','practice','back-link') + heading('Revision','Review previous work and revisit the concepts that need more practice.') +
+    `<div class="list">${rows || empty('No course reviews due.')}</div>
+    ${personalNotes.length ? `<section class="card lesson-content"><h2>Personal reference notes</h2>
+      <label>Search your notes<input type="search" id="reference-search"></label>
+      <div id="reference-notes">${personalNotes.map(item => `<details><summary>${html(item.title)}</summary><p>${html(item.note)}</p>
+        ${link('Open topic','lesson/'+item.id,'text-link')}</details>`).join('')}</div></section>` : ''}
+    <section class="card lesson-content"><h2>Store workshop notebook</h2>
+    ${workshopNotes.map(item => {
+      const evidence = p.workshop[item.id]
+      const age = Math.max(0,(new Date(today())-new Date(evidence.day))/86400000)
+      return `<details><summary>${html(item.title)} · ${evidence.failed ? 'Needs reinforcement' : age >= 3 ? 'Ready to review' : 'Practised'}</summary>
+        ${evidence.answer ? `<p>Last attempt: ${html(evidence.answer)}</p>` : ''}
+        ${evidence.note ? `<p>${html(evidence.note)}</p>` : ''}<p>${html(item.hint)}</p>
+        ${link('Revisit activity','workshop/'+item.id,'text-link')}</details>`
+    }).join('') || '<p>Workshop attempts and handoffs appear here as you save them.</p>'}
+    ${workshopNotes.length ? action('Export workshop notes','workshop-export','secondary') : ''}</section>`
 }
 
 function dropdown(name, entries, value, label = '') {
@@ -786,6 +887,8 @@ function settings(path,p,pref) {
   return heading('Settings','Manage your career goal, learning preferences and local data.') +
     `<section class="card settings"><h2>Career goal</h2><form id="preferences" class="form-grid">
       ${onboarding.map(([name, , , opts]) => `<label>${({role:'Change role',level:'Skill level',coding:'Coding preference',goal:'Preparation goal'})[name]}${dropdown(name,opts,pref[name])}</label>`).join('')}
+      <label>Daily study time${dropdown('dailyMinutes',studyMinutes.map(m => [m,m+' minutes']),pref.dailyMinutes)}</label>
+      <label>Workshop language${dropdown('language',[['en','English'],['hi-Latn','Hinglish']],pref.language)}</label>
       <button type="submit" class="primary">Save preferences</button></form>
       <p role="status">${html(roleNotice)}</p></section>
     <details class="card" ${studyRoute === 'settings/job' || openSettings.has('job') ? 'open' : ''}><summary>Customize with a Job Description</summary>
@@ -833,6 +936,7 @@ function renderPage(moveFocus) {
     const path = pathFor(pref,p)
     const pages = {
       dashboard:() => dashboard(path,p), journey:() => journeyPage(p,id,id === '1' && subroute === 'replay'), learning:() => library(path,p,id), practice:() => practice(path,p,id), foundations:() => id ? toolFoundationPage(id) : foundationsPage(),
+      plan:() => planPage(path,p,pref), workshop:() => renderWorkshop({id,pref,progress:p,html,link,heading,readDraft:readJourneyDraft,table:sheetTable}),
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
       check:() => Object.hasOwn(lessons,id) ? showLessonCheck(id,p) : library(path,p),
       interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), labs:() => labPage(p,id,Number(subroute || 1)), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
@@ -871,21 +975,26 @@ function route() {
 function readJourneyDraft(number) {
   if (journeyDrafts.has(number)) return journeyDrafts.get(number)
   try {
+    const key = STORAGE+'-day-draft-'+number
+    if (isFirstReportDraft(number)) return localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? undefined
     const storage = isEditorDraft(number) ? localStorage : sessionStorage
-    return storage.getItem(STORAGE+'-day-draft-'+number) ?? undefined
+    return storage.getItem(key) ?? undefined
   } catch {
     return undefined
   }
 }
-const isEditorDraft = key => typeof key === 'string' && (key.startsWith('lab-') || key === 'ai-query')
+const isEditorDraft = key => typeof key === 'string' && (key.startsWith('lab-') || key.startsWith('workshop-') || key === 'ai-query')
+const isFirstReportDraft = key => key === 1 || (typeof key === 'string' && key.startsWith('1-'))
 function writeJourneyDraft(number,notes) {
   journeyDrafts.set(number,notes)
   try {
     const key = STORAGE+'-day-draft-'+number
     const persist = isEditorDraft(number)
-    const storage = persist ? localStorage : sessionStorage
+    const firstReport = isFirstReportDraft(number)
+    const storage = persist || firstReport ? localStorage : sessionStorage
     if (notes || persist) storage.setItem(key,notes)
     else storage.removeItem(key)
+    if (firstReport) sessionStorage.removeItem(key)
   } catch {
     // The in-memory draft still survives navigation in this tab.
   }
@@ -967,6 +1076,15 @@ function handleClick(button) {
     return
   }
   const p = state.progress
+  if (type === 'workshop-build-formula') {
+    const form = button.form
+    const data = new FormData(form)
+    const input = form.elements.formula
+    input.value = '=SUMIF('+data.get('statusRange')+',"'+data.get('criterion')+'",'+data.get('amountRange')+')'
+    writeJourneyDraft('workshop-sumif-formula',input.value)
+    input.focus()
+    return
+  }
   if (type === 'practice-next') {
     practiceFeedback = null
     render(true)
@@ -1024,6 +1142,14 @@ function handleClick(button) {
     save()
   }
   if (type === 'export') {download('datapath-backup.json',JSON.stringify(state,null,2),'application/json'); return}
+  if (type === 'workshop-export') {
+    const notes = workshop.flatMap(item => {
+      const evidence = p.workshop[item.id]
+      return evidence ? [item.title,evidence.answer,evidence.note,item.hint,''] : []
+    }).join('\n')
+    download('datapath-workshop-notes.txt',notes,'text/plain')
+    return
+  }
   render()
   if (type === 'interview-reveal') root.querySelector('[data-action^="interview-right:"]')?.focus()
   if (type === 'project' || type.startsWith('interview-')) root.querySelector('.done, [role="status"]')?.setAttribute('tabindex','-1')
@@ -1032,6 +1158,9 @@ function handleClick(button) {
 
 root.addEventListener('change', async event => {
   const input = event.target
+  if (!state.preferences && ['dailyMinutes','language'].includes(input.name)) {
+    draft[input.name] = input.name === 'dailyMinutes' ? Number(input.value) : input.value
+  }
   if (input.name === 'onboarding') {
     draft[onboarding[step][0]] = input.value
     ;(draft.answered ??= {})[step] = true
@@ -1083,7 +1212,15 @@ root.addEventListener('submit', event => {
   pendingForms.add(form)
   if (button) button.disabled = true
   withLatestState(() => {
-    if (!root.contains(form) || !state.preferences) return
+    if (!root.contains(form)) return
+    if (form.id === 'onboard-demo') {
+      const picked = data.getAll('order')
+      demoFeedback = 'You selected ₹'+demoOrders.filter(([id]) => picked.includes(String(id))).reduce((sum,row) => sum+row[2],0)+
+        '. The collected amount is ₹400. Orders 101 and 103 were paid. Order 102 was cancelled.'
+      form.querySelector('[role="status"]').textContent = demoFeedback
+      return
+    }
+    if (!state.preferences) return
     if (form.id === 'journey-form' && run) runJourneyWork(form,data)
     else handleSubmit(form,data)
   }).catch(showActionError).finally(() => {
@@ -1092,7 +1229,79 @@ root.addEventListener('submit', event => {
   })
 })
 
+function workshopAttempt(form,data) {
+  const id = form.dataset.mission
+  const item = workshop.find(mission => mission.id === id)
+  if (!item) return
+  const values = Object.fromEntries(data)
+  const response = Object.entries(values).map(([key,value]) => key+': '+value).join('\n').slice(0,1000)
+  const record = (correct,answer) => {
+    const previous = state.progress.workshop[id]
+    const assisted = assistedMissions.has(id) || Boolean(readJourneyDraft('workshop-help-'+id))
+    state.progress.workshop[id] = {
+      day:today(),assisted,attempts:(previous?.attempts || 0)+1,failed:!correct,
+      answer:answer || response,note:id === 'handoff' ? values.note.trim().slice(0,1000) : ''
+    }
+    save(correct)
+  }
+  const feedback = (correct,message) => {
+    if (!correct && (state.progress.workshop[id]?.attempts || 0) >= 2) {
+      const help = form.parentElement.querySelector('.workshop-help')
+      help.open = true
+      help.querySelector('details').open = true
+      message += ' A small hint is open below.'
+    }
+    return message
+  }
+  if (['addition','sum','sumif','countif','transfer'].includes(id)) {
+    const transfer = id === 'transfer'
+    const source = JSON.stringify(transfer ? values : {...values,id,value:Number(values.value ?? 100)})
+    runWorkbench(form,transfer ? 'transfer' : 'workshopFormula',source,(result,text,finish) => {
+      const message = result.valid ? (transfer ? 'Both datasets passed. Your formulas work on the new store’s export.' : 'Your formula gives the expected result on both versions of the sheet.') :
+        transfer ? 'Check the new headers: Amount is B and Status is C. The first store’s cell addresses will give the wrong result here.' :
+          'Your formula returned '+result.actual+' on this sheet. Expected '+result.expected+'. '+item.hint
+      withLatestState(() => {
+        record(result.valid,response)
+        finish(feedback(result.valid,message),text)
+      }).catch(error => {
+        finish('The attempt could not be saved. Your draft is still in the editor.',text)
+        showActionError(error)
+      })
+    })
+    return
+  }
+  const picked = data.getAll('paid')
+  const correct = {
+    paid:picked.length === 2 && picked.includes('101') && picked.includes('103'),
+    cell:values.cell === 'B3',
+    condition:values.condition === 'no',
+    average:Number(values.average) === 200 && values.zero === 'unavailable',
+    change:Number(values.sales) === 600 && Number(values.orders) === 3 && Number(values.average) === 200,
+    handoff:values.note?.trim().length >= 20
+  }[id]
+  record(correct,id === 'paid' ? 'Selected orders: '+picked.join(', ') : response)
+  form.querySelector('#lab-status').textContent = feedback(correct,correct
+    ? (id === 'handoff' ? 'Your handoff is saved in the revision notebook.' : item.solution)
+    : id === 'paid' ? 'You selected ₹'+demoOrders.filter(([order]) => picked.includes(String(order))).reduce((sum,row) => sum+row[2],0)+'. '+item.hint
+      : item.hint)
+}
+
 function handleSubmit(form,data) {
+  if (form.id === 'workshop-task') {workshopAttempt(form,data);return}
+  if (form.id === 'learning-mode') {
+    const mode = data.get('mode')
+    if (Object.hasOwn(workshopModes,mode)) state.preferences.modes[form.dataset.tool] = mode
+    save()
+    render()
+    return
+  }
+  if (form.id === 'plan-time') {
+    const time = Number(data.get('dailyMinutes'))
+    if (studyMinutes.includes(time)) state.preferences.dailyMinutes = time
+    save()
+    render()
+    return
+  }
   if (form.id === 'ai-prompt') {
     const output = form.querySelector('#ai-prompt-output')
     output.textContent = makePracticePrompt(data.get('goal'))
@@ -1114,7 +1323,7 @@ function handleSubmit(form,data) {
     for (const select of form.querySelectorAll('select')) {
       const original = [...select.options].find(option => option.defaultSelected)?.value
       const value = data.get(select.name)
-      if (value !== original) state.preferences[select.name] = value
+      if (value !== original) state.preferences[select.name] = select.name === 'dailyMinutes' ? Number(value) : value
     }
     const updated = pathFor(state.preferences,state.progress)
     const additions = Object.keys(skills).filter(id => updated.flags[id] === 'Required' && previous.flags[id] !== 'Required')
@@ -1271,6 +1480,19 @@ root.addEventListener('input', event => {
   if (input.id === 'job-text') jobText = input.value
   if (input.id === 'lab-source') writeJourneyDraft('lab-'+input.form.dataset.kind+'-'+input.form.dataset.index,input.value)
   if (input.id === 'ai-query-source') writeJourneyDraft('ai-query',input.value)
+  if (input.dataset.referenceNote) writeJourneyDraft(input.dataset.referenceNote,input.value)
+  if (input.id === 'reference-search') {
+    const term = input.value.trim().toLowerCase()
+    for (const note of root.querySelectorAll('#reference-notes details')) note.hidden = !note.textContent.toLowerCase().includes(term)
+  }
+  if (input.form?.id === 'workshop-task' && !['checkbox','radio'].includes(input.type)) {
+    writeJourneyDraft('workshop-'+input.form.dataset.mission+'-'+input.name,input.value)
+    if (input.form.dataset.mission === 'addition' && input.name === 'value') {
+      const current = root.querySelector('.workshop tbody tr:first-child td:last-child')
+      if (current) current.textContent = input.value
+      root.querySelector('#workshop-live-sum').textContent = input.value ? '₹'+(Number(input.value)+300) : 'Enter an amount'
+    }
+  }
   if (input.id === 'journey-notes') writeJourneyDraft(Number(input.form.dataset.day),input.value)
   if (input.form?.id === 'journey-form' && ['sales','orders','average','source'].includes(input.name)) {
     labStop?.()
@@ -1282,6 +1504,14 @@ root.addEventListener('input', event => {
     if (output) output.hidden = true
   }
 })
+root.addEventListener('toggle',event => {
+  const detail = event.target
+  if (detail.open && detail.matches('.workshop-help details')) {
+    const id = detail.closest('.workshop-help').dataset.mission
+    assistedMissions.add(id)
+    writeJourneyDraft('workshop-help-'+id,'1')
+  }
+},true)
 window.addEventListener('hashchange', () => {
   if (location.hash === '#main') {
     document.querySelector('main')?.focus()

@@ -347,3 +347,19 @@ form[aria-busy="true"] #lab-status::before {content:"";display:inline-block;widt
   .learning-flow > li {padding:9px 12px}
   .learning-flow > li:not(:last-child)::after {content:"↓";top:auto;right:auto;left:14px;bottom:-12px;height:12px;transform:none}
 }
+
+.workshop-list {display:grid;gap:10px;padding-left:22px}
+.workshop-list small {display:block}
+.workshop form label {display:block}
+.workshop form .option {display:flex}
+.workshop form label + label {margin-top:8px}
+.workshop-list li,.workshop form fieldset {min-width:0}
+.workshop #workshop-task input:not([type=checkbox],[type=radio]) {display:block;width:min(100%,400px)}
+.workshop #workshop-task > button {margin-top:12px}
+.workshop-help {padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.cell-choices,.formula-map {display:flex;gap:8px;flex-wrap:wrap}
+.cell-choices label {margin:0!important}
+.formula-map > span {background:var(--light);padding:8px 10px;border-radius:8px}
+.formula-map > span b {display:block}
+#onboard-demo fieldset,.workshop form fieldset {border:0;padding:0;margin:0 0 10px}
+#onboard-demo .option + .option {margin-top:6px}

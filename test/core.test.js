@@ -325,3 +325,37 @@ test('mixed practice streams new role-aware questions, revisits mistakes and ada
   review.attempts.sql = {right:0,wrong:1,lastCorrect:false,day:'2026-12-12',difficulty:0}
   assert.equal(mixedQuestion(path,review,defaults.level).topic,'sql')
 })
+
+test('workshop dependencies exist in teaching order and evidence restores non-destructively',async () => {
+  const {workshop} = await import('../src/workshop.js')
+  assert.equal(workshop.length,12)
+  assert.equal(new Set(workshop.map(item => item.id)).size,12)
+  const seen = new Set()
+  for (const item of workshop) {
+    assert.ok(item.requires.every(id => seen.has(id)),item.id)
+    seen.add(item.id)
+  }
+  const original = newState()
+  original.progress.journey[1] = 'Completed report and kept the original sample.'
+  original.progress.workshop.transfer = {day:'2026-12-14',attempts:2,assisted:false,failed:false,answer:'A checked result',note:''}
+  const restored = restore(original)
+  assert.deepEqual(restored.progress.journey,original.progress.journey)
+  assert.deepEqual(restored.progress.workshop,original.progress.workshop)
+})
+
+test('each role plan uses a declared budget and keeps prerequisites with selected topics',async () => {
+  const {studyPlan,studySlots,studyMinutes,estimateTopic} = await import('../src/study-plan.js')
+  assert.equal(Object.values(studySlots).reduce((sum,days)=>sum+days,0),60)
+  for (const role of Object.keys(roles)) {
+    const path=pathFor(preferences({...defaults,role}))
+    let previous=0
+    for (const minutes of studyMinutes) {
+      const plan=studyPlan(path,lessons,minutes,[])
+      assert.ok(plan.coreUsed<=40*minutes)
+      assert.ok(plan.essential.length>=previous)
+      assert.ok(plan.essential.every(id=>lessons[id].prerequisites.every(key=>plan.essential.includes(key))))
+      assert.equal(plan.coreUsed,plan.essential.reduce((sum,id)=>sum+estimateTopic(lessons[id]).total,0))
+      previous=plan.essential.length
+    }
+  }
+})

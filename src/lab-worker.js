@@ -3,6 +3,7 @@ import {setupSql} from './sql-labs.js'
 import {sheetFunctions} from './sheet-functions.js'
 import {journeyPhases} from './journey.js'
 import {firstReport,firstReportNextShift,practiceData,practiceSetupSql,rowsToCsv} from './practice-data.js'
+import {demoOrders,transferOrders,transferChanged,transferTotals} from './workshop.js'
 
 async function runExcel(source,rows=salesRows,position={row:5,col:6,sheet:'Sheet1'}) {
   const {default: FormulaParser} = await import('./vendor/formulas.js')
@@ -26,22 +27,37 @@ async function runExcel(source,rows=salesRows,position={row:5,col:6,sheet:'Sheet
   return result
 }
 
-async function runSalesReport(source) {
+async function runSalesReport(source,transfer=false) {
   const {sales,orders,average} = JSON.parse(source)
   const formulas = [sales,orders,average]
   const calculate = sheet => Promise.all(formulas.map(formula => runExcel(formula,sheet)))
-  const [today,next] = await Promise.all([calculate(firstReport),calculate(firstReportNextShift)])
+  const [today,next] = await Promise.all((transfer ? [transferOrders,transferChanged] : [firstReport,firstReportNextShift]).map(calculate))
+  const expected = transfer ? transferTotals.flat() : [3490,5,698,4030,6,4030/6]
+  const actual = [...today,...next]
   const money = new Intl.NumberFormat('en-IN',{maximumFractionDigits:2,minimumFractionDigits:2})
   return {
     rows:[
-      ['Metric','Current shift','After order 105 is paid'],
+      ['Metric','Current shift',transfer ? 'After order 804 is paid' : 'After order 105 is paid'],
       ['Paid sales',money.format(today[0]),money.format(next[0])],
       ['Paid orders',today[1],next[1]],
       ['Average paid order',money.format(today[2]),money.format(next[2])]
     ],
-    valid:[3490,5,698,4030,6,4030/6].every((expected,index) =>
-      Math.abs(expected-[...today,...next][index]) < 1e-8)
+    valid:expected.every((value,index) => typeof actual[index] === 'number' && Math.abs(value-actual[index]) < 1e-8),
+    includedUnpaid:!transfer && today[0] === firstReport.slice(1).reduce((sum,row) => sum+row[3],0),
+    actual
   }
+}
+
+async function runWorkshopFormula(source) {
+  const {formula,id,value} = JSON.parse(source)
+  const sheet = [['Order','Status','Amount'],...demoOrders.map((row,i) => i === 0 ? [...row.slice(0,2),value] : row)]
+  const expectations = {addition:[value+300,value+350],sum:[value+500,value+550],sumif:[value+300,value+350],countif:[2,3]}
+  const changed = sheet.map((row,i) => id === 'countif' && i === 2 ? [row[0],'Paid',row[2]] :
+    id !== 'countif' && i === 3 ? [row[0],row[1],350] : row)
+  const current = await runExcel(formula,sheet)
+  const alternate = await runExcel(formula,changed)
+  const [expected,other] = expectations[id]
+  return {actual:current,expected,valid:current === expected && alternate === other}
 }
 
 async function runSql(source,verifyChangedOrder=false) {
@@ -123,7 +139,8 @@ async function runSheet(source,taskIndex) {
   return {actual,valid:await matches(rows,actual) && await matches(changed,await runExcel(formula,changed))}
 }
 
-const routines = {excel:runSheet, sql:source => runSql(source), aiSql:source => runSql(source,true), python:runPython, salesReport:runSalesReport}
+const routines = {excel:runSheet, sql:source => runSql(source), aiSql:source => runSql(source,true), python:runPython,
+  salesReport:source => runSalesReport(source), transfer:source => runSalesReport(source,true), workshopFormula:runWorkshopFormula}
 self.addEventListener('message', async event => {
   const {kind, source, journey,taskIndex} = event.data
   if (!Object.hasOwn(routines,kind) || typeof source !== 'string' || source.length > 10000) return
