@@ -310,3 +310,15 @@ form[aria-busy="true"] #lab-status::before {content:"";display:inline-block;widt
 @media (prefers-reduced-motion:reduce) {
   .startup-lines span,form[aria-busy="true"] #lab-status::before {animation:none}
 }
+
+.first-report-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.first-report-metrics > div {padding:12px;background:var(--light);border-radius:12px}
+.first-report-metrics strong,.first-report-metrics small {display:block}
+.report-formula {display:grid;gap:6px;padding:12px;background:var(--bg);border-radius:12px}
+.report-formula label {font-weight:700}
+.report-formula input {width:100%;max-width:100%;font-family:ui-monospace,monospace}
+.report-formula code {overflow-wrap:anywhere}
+@media (max-width:520px) {
+  .first-report-metrics {grid-template-columns:1fr}
+  .first-report-metrics > div {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+}

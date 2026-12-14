@@ -1,12 +1,15 @@
 import {handsOn,salesRows,salesCsv} from './hands-on.js'
 import {setupSql} from './sql-labs.js'
+import {sheetFunctions} from './sheet-functions.js'
 import {journeyPhases} from './journey.js'
+import {firstReport,firstReportNextShift,practiceData,practiceSetupSql,rowsToCsv} from './practice-data.js'
 
 async function runExcel(source,rows=salesRows,position={row:5,col:6,sheet:'Sheet1'}) {
   const {default: FormulaParser} = await import('./vendor/formulas.js')
   if (!source.startsWith('=')) throw new Error('Start the formula with =.')
   const onCell = ({row,col}) => rows[row-1]?.[col-1] ?? null
   const engine = new FormulaParser({
+    functions:sheetFunctions,
     onCell,
     onRange({from,to}) {
       const range = []
@@ -23,31 +26,22 @@ async function runExcel(source,rows=salesRows,position={row:5,col:6,sheet:'Sheet
   return result
 }
 
-async function runAudit(source) {
-  const {key,count} = JSON.parse(source)
-  const raw = journeyPhases[0].csv.split('\n').map(line => line.split(','))
-  const expectedKey = row => row[0]+'/'+row[1]
-  // Shift relative row references when filling formulas down. Leave quoted text and absolute rows alone.
-  const fill = (formula,offset) => formula.replace(/"(?:""|[^"])*"|\b(\$?[A-Z]{1,3})(\$?)(\d+)\b/gi,
-    (token,col,locked,row) => !col || locked ? token : col+(Number(row)+offset))
-  const run = async input => {
-    const sheet = input.map(row => [...row])
-    sheet[0].push('Key','Copies')
-    for (let i=1;i<sheet.length;i++) {
-      sheet[i].push(await runExcel(fill(key,i-1),sheet,{row:i+1,col:6,sheet:'Sheet1'}))
-    }
-    for (let i=1;i<sheet.length;i++) {
-      sheet[i].push(await runExcel(fill(count,i-1),sheet,{row:i+1,col:7,sheet:'Sheet1'}))
-    }
-    return sheet
+async function runSalesReport(source) {
+  const {sales,orders,average} = JSON.parse(source)
+  const formulas = [sales,orders,average]
+  const calculate = sheet => Promise.all(formulas.map(formula => runExcel(formula,sheet)))
+  const [today,next] = await Promise.all([calculate(firstReport),calculate(firstReportNextShift)])
+  const money = new Intl.NumberFormat('en-IN',{maximumFractionDigits:2,minimumFractionDigits:2})
+  return {
+    rows:[
+      ['Metric','Current shift','After order 105 is paid'],
+      ['Paid sales',money.format(today[0]),money.format(next[0])],
+      ['Paid orders',today[1],next[1]],
+      ['Average paid order',money.format(today[2]),money.format(next[2])]
+    ],
+    valid:[3490,5,698,4030,6,4030/6].every((expected,index) =>
+      Math.abs(expected-[...today,...next][index]) < 1e-8)
   }
-  const valid = (sheet,input) => sheet.slice(1).every((row,i) => {
-    const expected = expectedKey(input[i+1])
-    return row[5] === expected && row[6] === input.slice(1).filter(item => expectedKey(item) === expected).length
-  })
-  const rows = await run(raw)
-  const changed = raw.map((row,i) => i === 7 ? [row[0],'2',...row.slice(2)] : row)
-  return {rows,valid:valid(rows,raw) && valid(await run(changed),changed)}
 }
 
 async function runSql(source) {
@@ -57,7 +51,7 @@ async function runSql(source) {
   const sqlite = await initSqlJs({wasmBinary:new Uint8Array(await response.arrayBuffer())})
   const db = new sqlite.Database()
   try {
-    db.run(setupSql)
+    db.run(setupSql+practiceSetupSql)
     db.run('PRAGMA query_only = ON;')
     const statement = db.prepare(source)
     try {
@@ -79,6 +73,9 @@ async function runPython(source,isJourney=false) {
   const {loadPyodide} = await import('./vendor/pyodide.mjs')
   const python = await loadPyodide({jsglobals:Object.create(null)})
   python.FS.writeFile('/home/pyodide/sales.csv',salesCsv)
+  for (const [name,dataset] of Object.entries(practiceData)) {
+    python.FS.writeFile('/home/pyodide/'+name+'.csv',rowsToCsv(dataset.rows))
+  }
   if (isJourney) python.FS.writeFile('/home/pyodide/payments.csv',journeyPhases[5].csv)
   let output = ''
   const append = line => {
@@ -98,13 +95,19 @@ async function runPython(source,isJourney=false) {
 
 async function runSheet(source,taskIndex) {
   const {formula,values} = JSON.parse(source)
-  const makeRows = data => [salesRows[0],...salesRows.slice(1).map((row,i) => [
-    row[0], data[i*2], data[i*2+1] === '' ? null : Number(data[i*2+1]), row[3]
-  ])]
-  const expected = handsOn.excel.tasks[taskIndex]?.solution
-  const rows = makeRows(values)
-  const changed = makeRows(values.map((value,i) => i === 0 && taskIndex === 1 ? (value === 'completed' ? 'pending' : 'completed') :
-    i % 2 === 1 ? String(Number(value)+75) : value))
+  const task = handsOn.excel.tasks[taskIndex]
+  const original = practiceData[task.dataset]?.rows || salesRows
+  let cursor = 0
+  const rows = [original[0],...original.slice(1).map(row => row.map((cell,col) => {
+    if (!col) return cell
+    const value = values[cursor++]
+    return typeof cell === 'number' || cell === null ? (value === '' ? null : Number(value)) : value
+  }))]
+  const changed = rows.map((row,i) => i === 1 ? row.map((value,col) => {
+    if (!col) return value
+    return typeof value === 'number' ? value+1 : rows[2][col]
+  }) : row)
+  const expected = task.solution
   const actual = await runExcel(formula,rows)
   const matches = async (input,result) => {
     const target = await runExcel(expected,input)
@@ -113,7 +116,7 @@ async function runSheet(source,taskIndex) {
   return {actual,valid:await matches(rows,actual) && await matches(changed,await runExcel(formula,changed))}
 }
 
-const routines = {excel:runSheet, sql:runSql, python:runPython, audit:runAudit}
+const routines = {excel:runSheet, sql:runSql, python:runPython, salesReport:runSalesReport}
 self.addEventListener('message', async event => {
   const {kind, source, journey,taskIndex} = event.data
   if (!Object.hasOwn(routines,kind) || typeof source !== 'string' || source.length > 10000) return

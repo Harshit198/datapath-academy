@@ -2,6 +2,7 @@ import {mixedQuestion, answerMixed} from './mixed-practice.js'
 import {journeyDays, journeyPhases, nextJourneyDay, submitJourneyWork} from './journey.js?v=hands-on-foundations'
 import {journeyStarters,journeyWorkbook} from './journey-workbook.js'
 import {genAiFoundations} from './gen-ai-foundations.js'
+import {firstReport,practiceData,rowsToCsv} from './practice-data.js'
 import {showRecovery} from './recovery.js'
 import {handsOn, salesRows, salesCsv, matchesLabResult} from './hands-on.js'
 import {difficultyLabels, practiceQuestion, updatePractice} from './adaptive-practice.js'
@@ -120,15 +121,39 @@ function dashboard(path, p) {
     </section>`
 }
 
+function sheetTable(rows,editable=false) {
+  return `<div class="case-data" role="region" tabindex="0" aria-label="Source spreadsheet"><table>
+    <thead><tr><th scope="col">Row</th>${rows[0].map((label,col) => `<th scope="col">${String.fromCharCode(65+col)} · ${html(label)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.slice(1).map((row,index) => `<tr><th scope="row">${index+2}</th>${row.map((cell,col) =>
+      `<td>${editable && col > 0 ? `<input name="sheet-cell" ${typeof cell === 'number' || cell === null ? 'type="number" step="any"' : 'maxlength="30"'} aria-label="${String.fromCharCode(65+col)+(index+2)}" value="${html(cell ?? '')}">` : html(cell ?? '—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+}
+
+function firstReportGuide(item) {
+  return `<section class="card lesson-content"><h2>Today’s job</h2><p>${html(item.brief)}</p>
+    <div class="first-report-metrics"><div><strong>Paid sales</strong><small>Rupees collected</small></div>
+    <div><strong>Paid orders</strong><small>Orders with payment confirmed</small></div>
+    <div><strong>Average paid order</strong><small>Paid sales ÷ paid orders</small></div></div>
+    <p><strong>Think of a bill:</strong> A ₹100 paid order and a ₹50 cancelled order mean ₹100 collected across one paid order. Your report counts the payment that actually came in.</p>
+    <p><small lang="hi-Latn">Seedhi baat: jo payment aa gayi, wahi aaj ki collection mein jayegi.</small></p>
+    <details class="journey-data"><summary>View practice data</summary>
+      ${action('Download CSV','first-report-csv','secondary')}<pre>${html(rowsToCsv(firstReport))}</pre></details>
+    ${link('Open supporting lesson or activity',item.resource,'text-link')}
+  </section>`
+}
+
 function journeyEditor(item,kind) {
-  if (kind === 'audit') {
-    const rows = journeyPhases[0].csv.split('\n').map(line => line.split(','))
-    return `<p>Columns A–E hold the source. Write formulas for F2 and G2. The sheet fills them down and shows what they compute for each row.</p>
-      <div class="case-data" tabindex="0" role="region" aria-label="Source spreadsheet"><table>
-      <thead><tr><th scope="col">Row</th>${rows[0].map((cell,index) => `<th scope="col">${'ABCDE'[index]} · ${html(cell)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.slice(1).map((row,index) => `<tr><th scope="row">${index+2}</th>${row.map(cell => `<td>${html(cell) || '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <label for="audit-key">F2 · Order and line key</label><input id="audit-key" name="key" maxlength="240" spellcheck="false" value="${html(readJourneyDraft(item.number+'-key'))}">
-      <label for="audit-count">G2 · How often that key appears</label><input id="audit-count" name="count" maxlength="240" spellcheck="false" value="${html(readJourneyDraft(item.number+'-count'))}">`
+  if (kind === 'salesReport') {
+    const metrics = [
+      ['sales','Paid sales','SUMIF adds amounts from rows with the status you choose. In this sheet, statuses are C2:C9 and amounts are D2:D9.','=SUMIF(C2:C9,"Paid",D2:D9)'],
+      ['orders','Paid orders','COUNTIF counts the cells that match Paid. Use the same status column.','=COUNTIF(C2:C9,"Paid")'],
+      ['average','Average paid order','AVERAGEIF takes the average of amounts from Paid rows. You can check it by dividing paid sales by paid orders.','=AVERAGEIF(C2:C9,"Paid",D2:D9)']
+    ]
+    return `<p>Work from the order sheet below. C is the status column and D is the amount in rupees. C2:C9 means the eight status cells from row 2 to row 9.</p>
+      ${sheetTable(firstReport)}
+      ${metrics.map(([name,label,hint,formula]) => `<div class="report-formula"><label for="report-${name}">${label}</label>
+        <details><summary>Show me how</summary><p>${hint}</p><code>${html(formula)}</code></details>
+        <input id="report-${name}" name="${name}" maxlength="240" spellcheck="false" placeholder="Type a formula starting with =" value="${html(readJourneyDraft(item.number+'-'+name))}"></div>`).join('')}
+      <p>When you run the report, the sheet also tests what happens when pending order 105 is paid. Compare both shifts before you write your handoff.</p>`
   }
   const description = kind === 'sql' ? 'Run a SQLite query on orders and customers. The orders date column is order_date.'
     : kind === 'python' ? 'Run Python here. This editor already has payments.csv.'
@@ -137,7 +162,7 @@ function journeyEditor(item,kind) {
     <textarea id="journey-source" name="source" rows="6" maxlength="10000" spellcheck="false">${html(readJourneyDraft(item.number+'-source'))}</textarea>`
 }
 
-function journeyPage(p,id) {
+function journeyPage(p,id,replay) {
   const next = nextJourneyDay(p.journey)
   const completed = Object.keys(p.journey).length
   const item = /^[1-9]\d?$/.test(id ?? '') ? journeyDays[Number(id)-1] : undefined
@@ -167,7 +192,7 @@ function journeyPage(p,id) {
   const [walkthrough, practiceTask, practiceCheck] = journeyWorkbook[item.number-1]
   const saved = p.journey[item.number]
   const work = p.journeyWork[item.number]
-  const kind = item.number === 1 ? 'audit' : [3,4].includes(item.phaseIndex) ? 'sql' : item.phaseIndex === 5 ? 'python' : ''
+  const kind = item.number === 1 ? 'salesReport' : [3,4].includes(item.phaseIndex) ? 'sql' : item.phaseIndex === 5 ? 'python' : ''
   const back = link('← 50-day journey','journey','back-link')
   if (!saved && next?.number !== item.number) {
     return `<div class="reading">${back}${heading('Day '+item.number+' · '+html(item.title))}
@@ -175,7 +200,7 @@ function journeyPage(p,id) {
       ${next ? link('Go to Day '+next.number,'journey/'+next.number) : ''}</div>`
   }
   return `<div class="reading">${back}${heading(html(item.title),'Day '+item.number+' of '+journeyDays.length+' · 60 minutes')}
-    <section class="card lesson-content"><h2>Learn the basics and follow an example <small>15 min</small></h2>
+    ${item.number === 1 ? firstReportGuide(item) : `<section class="card lesson-content"><h2>Learn the basics and follow an example <small>15 min</small></h2>
       <p>${html(item.brief)}</p>
       <p>${html(walkthrough)}</p>
       ${journeyStarters[item.number] ? `<pre><code>${html(journeyStarters[item.number])}</code></pre>` : ''}
@@ -190,18 +215,20 @@ function journeyPage(p,id) {
     <section class="card lesson-content"><h2>Try it with a change <small>10 min</small></h2>
       <p>${html(practiceTask)}</p>
       <details><summary>Compare your result</summary><p>${html(practiceCheck)}</p></details>
-    </section>
-    ${saved ? `<section class="card lesson-content"><h2>Day ${item.number} complete</h2><p>${html(item.explanation)}</p>
+    </section>`}
+    ${saved && !replay ? `<section class="card lesson-content"><h2>Day ${item.number} complete</h2>
+      ${item.number !== 1 || work?.source.startsWith('Paid sales:') ? `<p>${html(item.explanation)}</p>` : ''}
       ${work ? `<h3>Your work</h3><pre>${html(work.source)}</pre>${work.output ? `<h3>Run output</h3><pre>${html(work.output)}</pre>` : ''}` : ''}
       <h3>Your notes</h3><p class="journey-notes">${html(saved)}</p>
+      ${item.number === 1 ? link('Try the sales report','journey/1/replay','secondary') : ''}
       ${item.number < journeyDays.length ? link('Go to Day '+(item.number+1),'journey/'+(item.number+1)) : link('Review the full journey','journey')}
-    </section>` : `<form class="card lesson-content journey-check" id="journey-form" data-day="${item.number}" data-kind="${kind}">
-      <h2>Your workbench and handoff <small>10 min review</small></h2>
+    </section>` : `<form class="card lesson-content journey-check" id="journey-form" data-day="${item.number}" data-kind="${kind}" data-replay="${replay}">
+      <h2>${kind === 'salesReport' ? 'Make the report in the sheet' : 'Your workbench and handoff <small>10 min review</small>'}</h2>
       ${journeyEditor(item,kind)}
-      ${kind ? `<button class="secondary" type="submit" name="run" formnovalidate>${kind === 'audit' ? 'Fill down and check formulas' : 'Run code'}</button>
+      ${kind ? `<button class="secondary" type="submit" name="run" formnovalidate>${kind === 'salesReport' ? 'Build sales report' : 'Run code'}</button>
         <p id="lab-status" class="feedback" role="status"></p><pre id="lab-output" hidden></pre>` : ''}
       <label for="journey-notes">What did you build, what did you check, and what should the next person know?</label>
-      <textarea id="journey-notes" name="notes" rows="4" minlength="15" maxlength="1500" placeholder="I built… I checked… One thing to watch for is…" required>${html(readJourneyDraft(item.number))}</textarea>
+      <textarea id="journey-notes" name="notes" rows="4" minlength="15" maxlength="1500" placeholder="${kind === 'salesReport' ? 'Today we collected ₹… across … paid orders. If order 105 is paid, …' : 'I built… I checked… One thing to watch for is…'}" required>${html(readJourneyDraft(item.number))}</textarea>
       <button class="primary" type="submit">Save work and finish day</button>
       <p class="feedback" id="journey-feedback" role="status"></p>
     </form>`}
@@ -368,25 +395,38 @@ function showMastery(topic,p) {
     ${feedback || (queue.length ? drillForm(queue[0],topic) : '<p class="notice">All mastery levels complete. Keep reviewing in Daily 10.</p>')}</div>`
 }
 
-function labPage(kind,index) {
+function labPage(p,kind,index) {
   if (!Object.hasOwn(handsOn,kind)) {
-    return heading('Hands-on Labs') + `<div class="module-grid">${Object.entries(handsOn).map(([id,lab]) =>
-      `<article class="module card"><h2>${lab.title}</h2><p>${lab.tasks.length} practical tasks</p>
-       ${link('Open '+lab.title+' lab','labs/'+id+'/1','secondary')}</article>`).join('')}</div>`
+    return heading('Hands-on Labs','Build sales reports, check deliveries, and plan inventory in a sheet or editor.') +
+      `<div class="module-grid">${Object.entries(handsOn).map(([id,lab]) => {
+      const completed = p.labs[id] || []
+      const next = lab.tasks.findIndex((_,i) => !completed.includes(i+1))+1
+      return `<article class="module card"><h2>${lab.title}</h2><p>${completed.length} of ${lab.tasks.length} tasks passed</p>
+       ${link('Open '+lab.title+' lab','labs/'+id+'/'+(next || 1),'secondary')}
+       ${link('Browse '+lab.title+' tasks','labs/'+id+'/tasks','text-link')}</article>`
+    }).join('')}</div>`
   }
   const {title,tasks} = handsOn[kind]
+  if (!Number.isFinite(index)) {
+    const completed = p.labs[kind] || []
+    return `<div class="reading">${link('← Hands-on Labs','labs','back-link')}${heading(title+' tasks',completed.length+' of '+tasks.length+' passed')}
+      ${[undefined,'deliveries','stock'].map(dataset => `<section><h2>${practiceData[dataset]?.title || 'Sales and customers'}</h2>
+        <div class="list">${tasks.map((task,i) => task.dataset === dataset
+          ? `<a class="list-row" href="#labs/${kind}/${i+1}"><span class="row-main"><strong>${html(task.title)}</strong></span>
+            <small>${completed.includes(i+1) ? 'Passed' : 'Open task'}</small></a>` : '').join('')}</div></section>`).join('')}</div>`
+  }
   const task = tasks[index-1]
-  if (!task) return labPage()
-  const grid = kind === 'excel' ? `<div class="case-data" role="region" tabindex="0" aria-label="Excel cell data"><table>
-    <thead><tr><th scope="col">Row</th>${['A','B','C','D'].map(col => `<th scope="col">${col}</th>`).join('')}</tr></thead>
-    <tbody>${salesRows.map((row,i) => `<tr><th scope="row">${i+1}</th>${row.map((cell,col) => `<td>${i && [1,2].includes(col)
-      ? `<input name="sheet-cell" ${col === 2 ? 'type="number" step="any"' : 'maxlength="30"'} aria-label="${'ABCD'[col]+(i+1)}" value="${html(cell)}">`
-      : html(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''
+  if (!task) return labPage(p)
+  const dataset = practiceData[task.dataset]
+  const grid = kind === 'excel' ? sheetTable(dataset?.rows || salesRows,true) : ''
   const tools = kind === 'excel'
-    ? '<p>Use the Excel-compatible formula checker or open the workbook in Microsoft Excel.</p><a class="secondary" href="./src/assets/datapath-excel.xlsx" download>Download Excel workbook</a>'
+    ? dataset ? `<p>Work in the editable sheet below. You can also save a copy of the source data.</p>${action('Download CSV','practice-csv:'+task.dataset,'secondary')}`
+      : '<p>Use the editable sheet below, or open the workbook in Excel.</p><a class="secondary" href="./src/assets/datapath-excel.xlsx" download>Download Excel workbook</a>'
     : kind === 'python'
-      ? `<details class="card"><summary>View sales.csv</summary><pre>${html(salesCsv)}</pre></details>`
-      : '<details class="card"><summary>Dataset tables</summary><p><code>customers(customer_id, name, region)</code></p><p><code>orders(order_id, customer_id, order_date, status, amount)</code></p></details>'
+      ? `<details class="card"><summary>View ${task.dataset || 'sales'}.csv</summary><pre>${html(dataset ? rowsToCsv(dataset.rows) : salesCsv)}</pre></details>`
+      : `<details class="card"><summary>Dataset tables</summary>${dataset
+        ? `<p><code>${dataset.table}(${dataset.columns})</code></p>${sheetTable(dataset.rows)}`
+        : '<p><code>customers(customer_id, name, region)</code></p><p><code>orders(order_id, customer_id, order_date, status, amount)</code></p>'}</details>`
   return `<div class="reading">${link('← Hands-on Labs','labs','back-link')}${heading(title+' Lab','Task '+index+' of '+tasks.length)}
     <section class="card lesson-content"><h2>${html(task.title)}</h2>
       ${index === 1 ? `<p>${kind === 'excel' ? 'A formula starts with =. A range such as C2:C4 means all three cells from C2 through C4. Try =SUM(C2:C4) first and see what changes when you edit an amount.'
@@ -402,7 +442,8 @@ function labPage(kind,index) {
     </form>
     <details class="card"><summary>Show worked solution</summary><pre><code>${html(task.solution)}</code></pre></details>
     <div class="actions">${index > 1 ? link('Previous task','labs/'+kind+'/'+(index-1),'secondary') : ''}
-    ${index < tasks.length ? link('Next task','labs/'+kind+'/'+(index+1),'secondary') : link('All labs','labs','secondary')}</div></div>`
+    ${index < tasks.length ? link('Next task','labs/'+kind+'/'+(index+1),'secondary') : ''}
+    ${link('Browse all '+title+' tasks','labs/'+kind+'/tasks','secondary')}</div></div>`
 }
 
 function runLab(form,source) {
@@ -412,7 +453,11 @@ function runLab(form,source) {
   runWorkbench(form,kind,payload,(result,text,finish) => {
     const actual = kind === 'sql' ? result.rows : result
     const correct = kind === 'excel' ? result.valid : matchesLabResult(kind,actual,task.expected)
-    if (correct) withLatestState(() => save(true)).catch(showActionError)
+    if (correct) withLatestState(() => {
+      const passed = state.progress.labs[kind] ??= []
+      if (!passed.includes(Number(index))) passed.push(Number(index))
+      save(true)
+    }).catch(showActionError)
     finish(correct ? 'Result matches. Task passed.' : 'Result differs. Check the task requirements and try again.',text)
   })
 }
@@ -424,7 +469,7 @@ function runWorkbench(form,kind,source,onResult,journey=false) {
   labStop?.()
   let worker
   try {
-    worker = new Worker(new URL('./lab-worker.js?v=academy-refresh',import.meta.url),{type:'module'})
+    worker = new Worker(new URL('./lab-worker.js?v=expanded-practice',import.meta.url),{type:'module'})
   } catch {
     status.textContent = 'This browser could not start the lab. Your work is still in the editor.'
     return
@@ -449,7 +494,7 @@ function runWorkbench(form,kind,source,onResult,journey=false) {
   worker.addEventListener('message',event => {
     const {error,result} = event.data
     if (error) {finish('Check your input and try again.',error); return}
-    const rows = kind === 'sql' ? [result.columns,...result.rows] : kind === 'audit' ? result.rows : null
+    const rows = kind === 'sql' ? [result.columns,...result.rows] : kind === 'salesReport' ? result.rows : null
     const text = rows ? rows.map(row => row.join(' | ')).join('\n') : String(kind === 'excel' ? result.actual : result)
     try {
       onResult(result,text,finish)
@@ -462,24 +507,24 @@ function runWorkbench(form,kind,source,onResult,journey=false) {
 
 function runJourneyWork(form,data) {
   const {kind} = form.dataset
-  const audit = kind === 'audit'
-  const fields = audit ? {key:data.get('key')?.trim(),count:data.get('count')?.trim()} : {source:data.get('source')?.trim()}
+  const report = kind === 'salesReport'
+  const fields = report ? Object.fromEntries(['sales','orders','average'].map(field => [field,data.get(field)?.trim()])) : {source:data.get('source')?.trim()}
   const status = form.querySelector('#lab-status')
   checkedWork.delete(form)
   if (Object.values(fields).some(value => !value)) {
-    status.textContent = audit ? 'Enter both formulas to run the sheet.' : 'Enter code to run first.'
+    status.textContent = report ? 'Enter all three formulas to build the report.' : 'Enter code to run first.'
     return
   }
-  const payload = audit ? JSON.stringify(fields) : fields.source
-  const source = audit ? 'F2  '+fields.key+'\nG2  '+fields.count : payload
+  const payload = report ? JSON.stringify(fields) : fields.source
+  const source = report ? 'Paid sales: '+fields.sales+'\nPaid orders: '+fields.orders+'\nAverage paid order: '+fields.average : payload
   runWorkbench(form,kind,payload,(result,text,finish) => {
-    if (audit && !result.valid) {
-      finish('Check F and G. F should combine order and line. G should count that exact key across the sheet.',text)
+    if (report && !result.valid) {
+      finish('Check that each formula uses the Paid status and covers rows 2 to 9. Open a hint if you need it.',text)
       return
     }
     if (!text.trim()) {finish('The program ran. Print or return the result you want to save.');return}
     checkedWork.set(form,{source,output:text.slice(0,8000)})
-    finish(audit ? 'Formulas passed on the source and a changed row.' : 'Code ran. Compare the output with the task before saving.',text)
+    finish(report ? 'Your sales report checks out for both shifts.' : 'Code ran. Compare the output with the task before saving.',text)
   },true)
 }
 
@@ -534,8 +579,8 @@ function practice(path,p,id) {
   const placement = state.preferences.level !== levels[0]
   return heading('Practice','Work with data in a sheet or code editor.') +
     `<section class="card lesson-content"><h2>Practice with real analyst tasks</h2>
-    <p>Start with a worked example in the journey, or open the tool you want to practise with. Run your work and inspect the result.</p>
-    <div class="actions">${link('Open your 50-day journey','journey')}${link('Open the spreadsheet','labs/excel/1','secondary')}${link('Open the SQL editor','labs/sql/1','secondary')}${link('Open the Python editor','labs/python/1','secondary')}</div></section>
+    <p>${Object.values(handsOn).reduce((total,lab) => total+lab.tasks.length,0)} tasks across sales, delivery operations, and store inventory. Start with a tool or browse the full task list.</p>
+    <div class="actions">${link('Browse all lab tasks','labs')}${link('Open your 50-day journey','journey','secondary')}${link('Open the spreadsheet','labs/excel/1','secondary')}${link('Open the SQL editor','labs/sql/1','secondary')}${link('Open the Python editor','labs/python/1','secondary')}</div></section>
     <details class="card"><summary>Review library · optional quizzes and cases</summary>
     <p>${total[0]} correct across ${total[1]} recorded review attempts.</p>
     <div class="actions">${link('Hands-on Labs','labs','secondary')}${link('Case Lab','cases','secondary')}</div>` +
@@ -724,10 +769,10 @@ function renderPage(moveFocus) {
     const p = state.progress
     const path = pathFor(pref,p)
     const pages = {
-      dashboard:() => dashboard(path,p), journey:() => journeyPage(p,id), learning:() => library(path,p,id), practice:() => practice(path,p,id), foundations:foundationsPage,
+      dashboard:() => dashboard(path,p), journey:() => journeyPage(p,id,id === '1' && subroute === 'replay'), learning:() => library(path,p,id), practice:() => practice(path,p,id), foundations:foundationsPage,
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
       check:() => Object.hasOwn(lessons,id) ? showLessonCheck(id,p) : library(path,p),
-      interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), labs:() => labPage(id,Number(subroute || 1)), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
+      interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), labs:() => labPage(p,id,Number(subroute || 1)), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
       settings:() => settings(path,p,pref)
     }
     const active = Object.hasOwn(navParent,page) ? navParent[page] : Object.hasOwn(nav,page) ? page : 'dashboard'
@@ -886,6 +931,8 @@ function handleClick(button) {
     save()
   }
   if (type === 'project' && !p.projects.includes(id)) {p.projects.push(id); save(true)}
+  if (type === 'first-report-csv') {download('store-sales.csv',rowsToCsv(firstReport),'text/csv');return}
+  if (type === 'practice-csv' && Object.hasOwn(practiceData,id)) {download(id+'.csv',rowsToCsv(practiceData[id].rows),'text/csv');return}
   if (type === 'journey-csv' && journeyPhases[id]) {
     const chapter = journeyPhases[id]
     download(chapter.file,chapter.csv,'text/csv')
@@ -998,7 +1045,8 @@ function handleSubmit(form,data) {
   if (form.id === 'journey-form') {
     const number = Number(form.dataset.day)
     const work = form.dataset.kind ? checkedWork.get(form) : {source:data.get('source')?.trim().slice(0,10000),output:''}
-    const result = submitJourneyWork(state.progress.journey,number,data.get('notes'),work)
+    const replay = number === 1 && form.dataset.replay === 'true'
+    const result = submitJourneyWork(replay ? {} : state.progress.journey,number,data.get('notes'),work)
     if (result.error) {
       root.querySelector('#journey-feedback').textContent = form.dataset.kind && !work
         ? 'Run your current work before saving the day.' : result.error
@@ -1009,9 +1057,10 @@ function handleSubmit(form,data) {
     save(true)
     if (!unsavedProgress) {
       writeJourneyDraft(number,'')
-      for (const field of ['key','count','source']) writeJourneyDraft(number+'-'+field,'')
+      for (const field of ['sales','orders','average','source']) writeJourneyDraft(number+'-'+field,'')
     }
-    render(true)
+    if (replay) go('journey/1')
+    else render(true)
     return
   }
   if (form.id === 'lesson-check') {
@@ -1138,7 +1187,7 @@ root.addEventListener('input', event => {
   const input = event.target
   if (input.id === 'job-text') jobText = input.value
   if (input.id === 'journey-notes') writeJourneyDraft(Number(input.form.dataset.day),input.value)
-  if (input.form?.id === 'journey-form' && ['key','count','source'].includes(input.name)) {
+  if (input.form?.id === 'journey-form' && ['sales','orders','average','source'].includes(input.name)) {
     labStop?.()
     checkedWork.delete(input.form)
     writeJourneyDraft(input.form.dataset.day+'-'+input.name,input.value)

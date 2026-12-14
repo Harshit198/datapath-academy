@@ -2,7 +2,7 @@ const day = (title,brief,tasks,question,answer,explanation,resource) => ({title,
 const phase = (title,file,csv,days) => ({title,file,csv,days})
 
 export const journeyPhases = [
-  phase('Read the data before you trust it','raw-sales.csv',`order,line,region,status,amount
+  phase('Report sales and clean the data','raw-sales.csv',`order,line,region,status,amount
 A10,1,North,complete,120
 A10,2,North,complete,30
 A11,1, south ,Complete,80
@@ -11,11 +11,11 @@ A13,1,East,complete,
 A14,1,East,complete,0
 A14,1,East,complete,0
 A15,1,South,pending,90`,[
-    day('What does one row represent?','Your manager sends you a store export and asks for a sales total. Before you add anything, check which rows are separate items and which ones might have been copied twice.',[
-      'Make a working copy. Write a short description of each column: order ID, item line number, region, status and amount. Note which column has a blank.',
-      'Fill in the Key and COUNTIF formulas from the example. Find the two A10 items and the repeated A14 item. Highlight the repeated key without deleting anything from the original file.',
-      'Count each order-and-line key once. Save your working sheet and write one question you would ask the person who sent the file.'
-    ],'How many distinct order-line keys are present?',7,'Eight raw rows include a repeated A14/1 key. The remaining seven keys are distinct.','lesson/quality'),
+    day('Build your first store sales report','A store owner asks how much money came in today and how many orders were paid. You have one export with Paid, Pending and Cancelled orders.',[
+      'Check the status and amount columns. A paid order belongs in today’s collection report.',
+      'Build three formulas: paid sales, paid orders and average paid order value.',
+      'Confirm one pending payment in a copy and check whether your report updates.'
+    ],'What amount did the store collect?',3490,'Five paid orders total ₹3,490, or ₹698 per paid order. Pending and cancelled orders stay out of the collection report.','lesson/quality'),
     day('Standardize labels without losing the source','A dashboard split South into separate categories because one file has extra spaces and inconsistent case.',[
       'Keep the raw sheet or file untouched. Add cleaned columns that trim the region and normalize region and status to a consistent case.',
       'Compare the raw and cleaned category lists. Use the row ID to trace every changed label.',

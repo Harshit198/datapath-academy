@@ -6,6 +6,12 @@ import {access} from 'node:fs/promises'
 import {createServer} from 'node:net'
 import {chromium} from 'playwright'
 
+async function fillSalesReport(page) {
+  await page.locator('#report-sales').fill('=SUMIF(C2:C9,"Paid",D2:D9)')
+  await page.locator('#report-orders').fill('=COUNTIF(C2:C9,"Paid")')
+  await page.locator('#report-average').fill('=AVERAGEIF(C2:C9,"Paid",D2:D9)')
+}
+
 const port = await new Promise(resolve => {
   const probe = createServer().listen(0,'127.0.0.1',() => {
     const {port} = probe.address()
@@ -37,18 +43,17 @@ try {
   }
   await title('Welcome to DataPath')
   await desktop.getByRole('link',{name:'Start Day 1'}).click()
-  await title('What does one row represent?')
+  await title('Build your first store sales report')
   await desktop.getByText('View practice data',{exact:true}).click()
   const journeyCsv = desktop.waitForEvent('download')
   await button('Download CSV').click()
-  assert.equal((await journeyCsv).suggestedFilename(),'raw-sales.csv')
-  await desktop.locator('#journey-notes').fill('I traced order and line IDs as a composite key.')
+  assert.equal((await journeyCsv).suggestedFilename(),'store-sales.csv')
+  await desktop.locator('#journey-notes').fill('I reported the paid total and checked a pending order.')
   await button('Save work and finish day').click()
   await desktop.getByText('Run your current work before saving the day.',{exact:true}).waitFor()
-  await desktop.locator('#audit-key').fill('=A2&"/"&B2')
-  await desktop.locator('#audit-count').fill('=COUNTIF($F$2:$F$9,F2)')
-  await button('Fill down and check formulas').click()
-  await desktop.getByText('Formulas passed on the source and a changed row.',{exact:true}).waitFor()
+  await fillSalesReport(desktop)
+  await button('Build sales report').click()
+  await desktop.getByText('Your sales report checks out for both shifts.',{exact:true}).waitFor()
   await button('Save work and finish day').click()
   await title('Day 1 complete')
   await desktop.reload()
@@ -121,7 +126,7 @@ try {
   assert.equal(backup.preferences.role,'data-analyst')
   assert.equal(backup.preferences.overrides.python,'exclude')
   assert.deepEqual(backup.progress.completed,['excel'])
-  assert.equal(backup.progress.journey['1'],'I traced order and line IDs as a composite key.')
+  assert.equal(backup.progress.journey['1'],'I reported the paid total and checked a pending order.')
   assert.equal(Object.hasOwn(backup.preferences,'time'),false)
   assert.deepEqual(backup.progress.bookmarks,['excel'])
   assert.equal(backup.progress.attempts.excel.wrong,2)
@@ -334,10 +339,9 @@ try {
   assert.equal(await learner.locator('#journey-notes').inputValue(),draftNote)
   await learner.reload()
   assert.equal(await learner.locator('#journey-notes').inputValue(),draftNote)
-  await learner.locator('#audit-key').fill('=A2&"/"&B2')
-  await learner.locator('#audit-count').fill('=COUNTIF($F$2:$F$9,F2)')
-  await learner.getByRole('button',{name:'Fill down and check formulas',exact:true}).click()
-  await learner.getByText('Formulas passed on the source and a changed row.',{exact:true}).waitFor()
+  await fillSalesReport(learner)
+  await learner.getByRole('button',{name:'Build sales report',exact:true}).click()
+  await learner.getByText('Your sales report checks out for both shifts.',{exact:true}).waitFor()
   await learner.getByRole('button',{name:'Save work and finish day',exact:true}).click()
   await learner.getByRole('heading',{name:'Day 1 complete',exact:true}).waitFor()
   await settingsTab.getByRole('button',{name:'Save preferences',exact:true}).click()
