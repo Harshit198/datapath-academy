@@ -44,13 +44,17 @@ export function checkoutServer({service,authenticate,firebase}) {
         return json(200,service.webhook(await body(req),req.headers['x-razorpay-signature']))
       }
       if ((req.method === 'GET' && path === '/api/access') ||
-          (req.method === 'POST' && ['/api/create-order','/api/verify-payment'].includes(path))) {
-        // The private preview gateway uses Authorization for its own session.
-        const uid = await authenticate(req.headers['x-datapath-auth'] ?? req.headers.authorization)
+          (req.method === 'POST' && ['/api/access','/api/create-order','/api/verify-payment'].includes(path))) {
+        const raw = req.method === 'POST' ? await body(req) : null
+        const data = raw?.length ? parseObject(raw) : {}
+        // The preview gateway can reserve Authorization or omit custom request headers.
+        const authorization = typeof data.idToken === 'string'
+          ? 'Bearer '+data.idToken
+          : req.headers['x-datapath-auth'] ?? req.headers.authorization
+        const uid = await authenticate(authorization)
         if (path === '/api/access') return json(200,service.status(uid))
         if (path === '/api/create-order') {
-          const raw = await body(req)
-          const {amount,currency} = raw.length ? parseObject(raw) : {}
+          const {amount,currency} = data
           if (amount !== undefined && (!Number.isSafeInteger(amount) || amount < 100)) {
             throw new PaymentError(400,'Amount must be an integer of at least 100 paise.')
           }
@@ -59,7 +63,7 @@ export function checkoutServer({service,authenticate,firebase}) {
           }
           return json(201,await service.order(uid))
         }
-        return json(200,await service.verify(uid,parseObject(await body(req))))
+        return json(200,await service.verify(uid,data))
       }
       return json(404,{error:'Not found.'})
     } catch (error) {

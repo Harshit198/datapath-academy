@@ -37,13 +37,13 @@ async function initialize() {
   const auth = getAuth(initializeApp(firebase))
   let paymentPending = false
 
-  async function request(path,body) {
+  async function request(path,body = {}) {
     const user = auth.currentUser
     if (!user) throw new Error('Sign in before continuing.')
     const response = await fetch(path,{
-      method:body ? 'POST' : 'GET',
-      headers:{'X-DataPath-Auth':'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},
-      body:body ? JSON.stringify(body) : undefined
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...body,idToken:await user.getIdToken()})
     })
     const result = await checkoutJson(response)
     if (!response.ok) throw new Error(result.error)

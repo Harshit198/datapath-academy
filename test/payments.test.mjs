@@ -55,6 +55,10 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
     assert.equal(previewAccess.status,200)
     assert.deepEqual(await previewAccess.json(),{active:false,expiresAt:null})
     assert.equal((await request('/api/access','GET',null,undefined,{'X-DataPath-Auth':'Bearer invalid'})).status,401)
+    const bodyAuthenticated = await request('/api/access','POST',null,JSON.stringify({idToken:'alice'}))
+    assert.deepEqual(await bodyAuthenticated.json(),{active:false,expiresAt:null})
+    assert.equal((await request('/api/access','POST',null,JSON.stringify({idToken:'invalid'}))).status,401)
+    assert.equal((await request('/api/create-order','POST',null,JSON.stringify({idToken:'invalid'}))).status,401)
     const html = await (await request('/')).text()
     assert.match(html,/₹21/)
     assert.match(html,/60-day access/)
@@ -64,7 +68,7 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
     assert.equal((await request('/api/create-order','POST')).status,500)
     providerFails = false
     assert.equal((await request('/api/verify-payment','POST','alice','{}')).status,400)
-    const [first,second] = await Promise.all([request('/api/create-order','POST'),request('/api/create-order','POST')])
+    const [first,second] = await Promise.all([request('/api/create-order','POST',null,JSON.stringify({idToken:'alice'})),request('/api/create-order','POST')])
     assert.deepEqual(await first.json(),{order_id:'order_demo',keyId:'rzp_test_fixture',amount:2100,currency:'INR'})
     assert.equal(second.status,201)
     assert.equal(orderRequests,1)
@@ -81,7 +85,10 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
     const event = JSON.stringify({event:'payment.captured',payload:{payment:{entity:payment}}})
     assert.equal((await webhook(event,'0'.repeat(64))).status,400)
     assert.equal((await webhook(event,sign(webhookSecret,event))).status,200)
-    assert.deepEqual(await (await verify(realSignature)).json(),{active:true,expiresAt:expiry})
+    const bodyVerify = await request('/api/verify-payment','POST',null,JSON.stringify({
+      idToken:'alice',razorpay_order_id:'order_demo',razorpay_payment_id:'pay_demo',razorpay_signature:realSignature
+    }))
+    assert.deepEqual(await bodyVerify.json(),{active:true,expiresAt:expiry})
     now += 86400000
     assert.equal((await webhook(event,sign(webhookSecret,event))).status,200)
     assert.deepEqual(await (await request('/api/access')).json(),{active:true,expiresAt:expiry})

@@ -13,7 +13,7 @@ The offer is ₹21 INR for 60 days. A learner signs in with Google, then pays on
 ## Checkout API
 
 - `POST /api/create-order` requires a Firebase bearer token. The server sets the amount to 2100 paise, uses INR and generates the receipt. It returns `order_id`, `amount`, `currency` and the public Razorpay key ID.
-- `POST /api/verify-payment` requires the same learner account. Send the three fields returned by Razorpay's success handler. The server verifies the signature and the captured payment before activating access.
+- `POST /api/verify-payment` requires the same learner account. Send the three fields returned by Razorpay's success handler. The server verifies the signature and the captured payment before activating access. The private preview places the Firebase ID token in the HTTPS JSON body of each protected request because the preview gateway handles its own Authorization header.
 
 ## Production boundary
 

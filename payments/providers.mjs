@@ -26,16 +26,19 @@ export function firebaseAuthenticator({apiKey,projectId}) {
   const endpoint = new URL('https://identitytoolkit.googleapis.com/v1/accounts:lookup')
   endpoint.searchParams.set('key',apiKey)
   return async function authenticate(header) {
-    const invalid = () => new PaymentError(401,'Sign in with a verified Google account.')
+    const invalid = (message = 'Sign out and sign in with Google again to refresh your checkout session.') =>
+      new PaymentError(401,message)
     const match = /^Bearer ([a-zA-Z0-9_.-]{1,8192})$/i.exec(header || '')
-    if (!match) throw invalid()
+    if (!match) throw invalid('The Google session did not reach checkout. Refresh the preview and sign in again.')
     const token = match[1]
     let claims
     try {
       claims = JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'))
     } catch { throw invalid() }
     if (claims?.aud !== projectId || claims.iss !== 'https://securetoken.google.com/'+projectId ||
-      claims.firebase?.sign_in_provider !== 'google.com' || typeof claims.sub !== 'string') throw invalid()
+      claims.firebase?.sign_in_provider !== 'google.com' || typeof claims.sub !== 'string') {
+      throw invalid('This session does not match the Google sign-in configured for DataPath Academy.')
+    }
     // Firebase verifies the same token server-side before these claims are trusted.
     const response = await fetch(endpoint,{
       method:'POST',headers:{'Content-Type':'application/json'},
@@ -44,7 +47,9 @@ export function firebaseAuthenticator({apiKey,projectId}) {
     if (response.status === 400 || response.status === 401) throw invalid()
     if (!response.ok) throw new PaymentError(502,'Sign-in verification is unavailable.')
     const account = (await response.json()).users?.[0]
-    if (!account?.emailVerified || account.disabled || account.localId !== claims.sub) throw invalid()
+    if (!account?.emailVerified || account.disabled || account.localId !== claims.sub) {
+      throw invalid('Use a Google account with a verified email to continue.')
+    }
     return account.localId
   }
 }
