@@ -45,7 +45,8 @@ export function checkoutServer({service,authenticate,firebase}) {
       }
       if ((req.method === 'GET' && path === '/api/access') ||
           (req.method === 'POST' && ['/api/create-order','/api/verify-payment'].includes(path))) {
-        const uid = await authenticate(req.headers.authorization)
+        // The private preview gateway uses Authorization for its own session.
+        const uid = await authenticate(req.headers['x-datapath-auth'] ?? req.headers.authorization)
         if (path === '/api/access') return json(200,service.status(uid))
         if (path === '/api/create-order') {
           const raw = await body(req)

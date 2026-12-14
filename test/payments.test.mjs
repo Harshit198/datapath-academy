@@ -49,6 +49,12 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
   try {
     assert.equal((await request('/api/create-order','POST',null)).status,401)
     assert.equal((await request('/api/config')).status,200)
+    const previewAccess = await request('/api/access','GET',null,undefined,{
+      'X-DataPath-Auth':'Bearer alice',Authorization:'Bearer preview-session'
+    })
+    assert.equal(previewAccess.status,200)
+    assert.deepEqual(await previewAccess.json(),{active:false,expiresAt:null})
+    assert.equal((await request('/api/access','GET',null,undefined,{'X-DataPath-Auth':'Bearer invalid'})).status,401)
     const html = await (await request('/')).text()
     assert.match(html,/₹21/)
     assert.match(html,/60-day access/)

@@ -22,10 +22,17 @@ function loadCheckout() {
   return script
 }
 
+async function checkoutJson(response) {
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('The checkout server returned an unexpected page. Reopen the private preview and try again.')
+  }
+  return response.json()
+}
+
 async function initialize() {
   const config = await fetch('/api/config')
   if (!config.ok) throw new Error('Test checkout is unavailable.')
-  const {firebase,mode} = await config.json()
+  const {firebase,mode} = await checkoutJson(config)
   if (mode !== 'test') throw new Error('Checkout is unavailable.')
   const auth = getAuth(initializeApp(firebase))
   let paymentPending = false
@@ -35,10 +42,10 @@ async function initialize() {
     if (!user) throw new Error('Sign in before continuing.')
     const response = await fetch(path,{
       method:body ? 'POST' : 'GET',
-      headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},
+      headers:{'X-DataPath-Auth':'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},
       body:body ? JSON.stringify(body) : undefined
     })
-    const result = await response.json()
+    const result = await checkoutJson(response)
     if (!response.ok) throw new Error(result.error)
     return result
   }
