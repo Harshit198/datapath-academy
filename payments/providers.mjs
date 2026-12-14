@@ -8,7 +8,10 @@ export function razorpayGateway(keyId,keySecret) {
   async function request(operation) {
     try {
       return await operation()
-    } catch {
+    } catch (error) {
+      if (error?.statusCode === 401) {
+        throw new PaymentError(502,'Checkout is unavailable because Razorpay rejected the server credentials.')
+      }
       throw new PaymentError(500,'Razorpay could not complete the request. Try again.')
     }
   }
