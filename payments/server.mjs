@@ -24,7 +24,7 @@ async function body(req) {
   return Buffer.concat(chunks)
 }
 
-export function checkoutServer({service,authenticate,firebase}) {
+export function checkoutServer({service,authenticate,firebase,mockBank=false}) {
   return createServer({requestTimeout:20000},async (req,res) => {
     const path = (req.url || '').split('?')[0]
     res.setHeader('Cache-Control','no-store')
@@ -39,7 +39,7 @@ export function checkoutServer({service,authenticate,firebase}) {
         res.writeHead(200,{'Content-Type':type}).end(content)
         return
       }
-      if (req.method === 'GET' && path === '/api/config') return json(200,{offer,firebase,mode:'test'})
+      if (req.method === 'GET' && path === '/api/config') return json(200,{offer,firebase,mode:'test',mockBank})
       if (req.method === 'POST' && path === '/api/razorpay/webhook') {
         return json(200,service.webhook(await body(req),req.headers['x-razorpay-signature']))
       }
@@ -75,7 +75,7 @@ export function checkoutServer({service,authenticate,firebase}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const {RAZORPAY_KEY_ID:keyId,RAZORPAY_KEY_SECRET:keySecret,RAZORPAY_WEBHOOK_SECRET:webhookSecret,
-    FIREBASE_WEB_CONFIG:config,PAYMENT_DB:file,PORT:port = '8088',PAYMENT_BIND:host = '127.0.0.1'} = process.env
+    FIREBASE_WEB_CONFIG:config,PAYMENT_DB:file,RAZORPAY_TEST_NETBANKING:testNetbanking,PORT:port = '8088',PAYMENT_BIND:host = '127.0.0.1'} = process.env
   if (!keyId?.startsWith('rzp_test_') || !keySecret || !webhookSecret || !config || !file) {
     throw new Error('Configure Firebase, a persistent database path, and Razorpay test credentials first.')
   }
@@ -83,8 +83,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const firebase = Object.fromEntries(['apiKey','authDomain','projectId','appId'].map(key => [key,input[key]]))
   if (Object.values(firebase).some(value => typeof value !== 'string' || !value)) throw new Error('Incomplete Firebase web configuration.')
   const store = paymentStore(file)
-  const service = paymentService({store,gateway:razorpayGateway(keyId,keySecret),keyId,keySecret,webhookSecret})
-  checkoutServer({service,authenticate:firebaseAuthenticator(firebase),firebase}).listen(Number(port),host,() => {
+  const mockBank = testNetbanking === '1'
+  const service = paymentService({store,gateway:razorpayGateway(keyId,keySecret),keyId,keySecret,webhookSecret,mockBank})
+  checkoutServer({service,authenticate:firebaseAuthenticator(firebase),firebase,mockBank}).listen(Number(port),host,() => {
     console.log('Razorpay test checkout listening on port '+port)
   })
 }

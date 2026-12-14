@@ -4,6 +4,7 @@ import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signOut}
 
 const signIn = document.querySelector('#sign-in')
 const pay = document.querySelector('#pay')
+const mockBankButton = document.querySelector('#mock-bank')
 const signOutButton = document.querySelector('#sign-out')
 const status = document.querySelector('#status')
 let script
@@ -32,7 +33,7 @@ async function checkoutJson(response) {
 async function initialize() {
   const config = await fetch('/api/config')
   if (!config.ok) throw new Error('Test checkout is unavailable.')
-  const {firebase,mode} = await checkoutJson(config)
+  const {firebase,mode,mockBank} = await checkoutJson(config)
   if (mode !== 'test') throw new Error('Checkout is unavailable.')
   const auth = getAuth(initializeApp(firebase))
   let paymentPending = false
@@ -54,7 +55,8 @@ async function initialize() {
     const result = user ? await request('/api/access') : null
     if (auth.currentUser !== user) return
     pay.hidden = !user || Boolean(result?.active)
-    pay.disabled = paymentPending
+    mockBankButton.hidden = !mockBank || pay.hidden
+    pay.disabled = mockBankButton.disabled = paymentPending
     status.textContent = result?.active
       ? 'Test access active until '+new Date(result.expiresAt).toLocaleString()+'.'
       : user ? 'Signed in. You can start a test payment.' : 'Sign in to try checkout.'
@@ -65,24 +67,25 @@ async function initialize() {
     signIn.disabled = false
     signIn.hidden = Boolean(user)
     signOutButton.hidden = !user
-    pay.hidden = true
+    pay.hidden = mockBankButton.hidden = true
     showAccess(user).catch(reportError)
   })
   signIn.addEventListener('click',() => signInWithPopup(auth,new GoogleAuthProvider())
     .catch(() => reportError(new Error('Google sign-in could not finish. Try again.'))))
   signOutButton.addEventListener('click',() => signOut(auth).catch(reportError))
-  pay.addEventListener('click',async () => {
+  async function openCheckout(method) {
     if (paymentPending) return
     paymentPending = true
-    pay.disabled = true
-    const release = () => {paymentPending = false; pay.disabled = false}
+    pay.disabled = mockBankButton.disabled = true
+    const release = () => {paymentPending = false; pay.disabled = mockBankButton.disabled = false}
     try {
       await loadCheckout()
       const order = await request('/api/create-order',{})
+      const blockName = method === 'upi' ? 'Pay with UPI' : 'Mock bank payment'
       const checkout = new window.Razorpay({
         key:order.keyId,order_id:order.order_id,amount:order.amount,currency:order.currency,
         name:'DataPath Academy',description:'60-day access pass (test)',
-        config:{display:{blocks:{upi:{name:'Pay with UPI',instruments:[{method:'upi'}]}},sequence:['block.upi'],preferences:{show_default_blocks:false}}},
+        config:{display:{blocks:{selected:{name:blockName,instruments:[{method}]}},sequence:['block.selected'],preferences:{show_default_blocks:false}}},
         modal:{ondismiss:() => {
           release()
           status.textContent = 'Checkout canceled. You can try again.'
@@ -115,6 +118,10 @@ async function initialize() {
       reportError(error)
       release()
     }
+  }
+  pay.addEventListener('click',() => openCheckout('upi'))
+  mockBankButton.addEventListener('click',() => {
+    if (mockBank) openCheckout('netbanking')
   })
 }
 

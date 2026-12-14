@@ -65,15 +65,17 @@ export function paymentStore(file) {
   }
 }
 
-export function paymentService({store,gateway,keySecret,webhookSecret,keyId,clock=Date.now}) {
+export function paymentService({store,gateway,keySecret,webhookSecret,keyId,mockBank=false,clock=Date.now}) {
   const creating = new Map()
+  const allowedMethods = new Set(['upi'])
+  if (mockBank && keyId.startsWith('rzp_test_')) allowedMethods.add('netbanking')
   const status = owner => {
     const expiry = store.expiry(owner)
     return {active:expiry !== null && expiry > clock(),expiresAt:expiry === null ? null : new Date(expiry).toISOString()}
   }
   const credit = payment => {
     if (payment?.status !== 'captured' || payment.amount !== offer.amount ||
-      payment.currency !== offer.currency || payment.method !== 'upi' ||
+      payment.currency !== offer.currency || !allowedMethods.has(payment.method) ||
       !orderId.test(payment.order_id || '') || !paymentId.test(payment.id || '')) {
       throw new PaymentError(422,'Payment does not match the offer.')
     }

@@ -101,3 +101,20 @@ test('checkout requires sign-in and grants exactly 60 days only for captured ₹
     store.close()
   }
 })
+
+test('mock bank can grant access only when explicitly enabled on a test key',async () => {
+  const payment = {id:'pay_bank',order_id:'order_bank',amount:2100,currency:'INR',method:'netbanking',status:'captured'}
+  const body = {razorpay_order_id:payment.order_id,razorpay_payment_id:payment.id,
+    razorpay_signature:sign(keySecret,payment.order_id+'|'+payment.id)}
+  for (const [mockBank,keyId,allowed] of [[true,'rzp_test_fixture',true],[false,'rzp_test_fixture',false],[true,'rzp_live_fixture',false]]) {
+    const store = paymentStore(':memory:')
+    try {
+      store.record(payment.order_id,'learner',Date.now())
+      const service = paymentService({store,keySecret,webhookSecret,keyId,mockBank,gateway:{payment:async () => payment}})
+      if (allowed) assert.equal((await service.verify('learner',body)).active,true)
+      else await assert.rejects(service.verify('learner',body),{status:422})
+    } finally {
+      store.close()
+    }
+  }
+})

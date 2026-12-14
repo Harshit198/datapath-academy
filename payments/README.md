@@ -10,6 +10,10 @@ The offer is ₹21 INR for 60 days. A learner signs in with Google, then pays on
 4. For webhook testing, use a private staging deployment with an HTTPS URL. Register `/api/razorpay/webhook` for `payment.captured` in Razorpay Test Mode. Use a unique webhook signing secret and configure the same value in staging. The signed checkout callback can also verify capture by querying Razorpay, which supports local tests without an inbound webhook.
 5. Test with Razorpay's supported UPI test flow. Confirm the dashboard shows a simulated successful capture and the checkout shows the expected expiry. Check failed and canceled payments and repeat the webhook to confirm access does not extend twice. Run `npm test` for offline tests with a fake payment provider.
 
+### QR-only test checkout
+
+If Razorpay shows only a UPI QR, a real UPI app might reject that sandbox QR. Set `RAZORPAY_TEST_NETBANKING=1` on the private test server to show **Test with mock bank**. Select a bank in Razorpay Test Mode and use the **Success** control on its mock bank page. This checks signed capture and access expiry. UPI still requires its own verification. The backend only permits the mock bank method when enabled with a Razorpay test key.
+
 ## Checkout API
 
 - `POST /api/create-order` requires a Firebase bearer token. The server sets the amount to 2100 paise, uses INR and generates the receipt. It returns `order_id`, `amount`, `currency` and the public Razorpay key ID.
