@@ -2,6 +2,7 @@ import {mixedQuestion, answerMixed} from './mixed-practice.js'
 import {journeyDays, journeyPhases, nextJourneyDay, submitJourneyWork} from './journey.js?v=hands-on-foundations'
 import {journeyStarters,journeyWorkbook} from './journey-workbook.js'
 import {genAiFoundations} from './gen-ai-foundations.js'
+import {showRecovery} from './recovery.js'
 import {handsOn, salesRows, salesCsv, matchesLabResult} from './hands-on.js'
 import {difficultyLabels, practiceQuestion, updatePractice} from './adaptive-practice.js'
 import {setupSql, sqlLabs} from './sql-labs.js'
@@ -12,10 +13,17 @@ import {achievements} from './achievements.js'
 import {masteryTopics, masteryLevels, questions} from './questions.js'
 import {questionsAt, currentLevel, practiceTopics, dailyQuestions, dailyScore} from './mastery.js'
 import {roles, levels, coding, goals, lessons, skills, courses, projects, interview} from './catalog.js'
-import {STORAGE, defaults, load, restore, preferences, pathFor, streak, today, parseJob, customJobSkill, isCovered, revisions} from './core.js?v=hands-on-foundations'
+import {STORAGE, defaults, newState, restore, preferences, pathFor, streak, today, parseJob, customJobSkill, isCovered, revisions} from './core.js?v=academy-refresh'
 
 const root = document.querySelector('#app')
-let state = load(localStorage)
+let storageError = ''
+let state = newState()
+try {
+  const saved = localStorage.getItem(STORAGE)
+  if (saved) state = restore(saved)
+} catch {
+  storageError = 'Saved progress could not be opened in this browser. You can still explore the course.'
+}
 let draft = {...defaults}
 let step = 0
 let selected = false
@@ -24,10 +32,10 @@ let jobText = ''
 let roleNotice = ''
 let jobNotice = ''
 let openSettings = new Set()
-let storageError = ''
 let unsavedProgress = false
 const journeyDrafts = new Map()
 const checkedWork = new WeakMap()
+const pendingForms = new WeakSet()
 let answerMessage = ''
 let practiceFeedback = null
 let labStop = null
@@ -103,7 +111,7 @@ function dashboard(path, p) {
         <p>${completed} of ${journeyDays.length} days complete</p>
       </article>
     </section>
-    <section><div class="section-heading"><h2>Courses for your role</h2></div>
+    <section class="dashboard-courses"><div class="section-heading"><h2>Courses for your role</h2></div>
       <div class="module-grid">${modules.map(([id,title,ids]) => {
         const done = ids.filter(key => p.completed.includes(key)).length
         return `<a class="module card" href="#learning/${id}"><div class="module-top"><span class="module-icon ${id}">${icon(({spreadsheet:'sign',database:'code',bi:'screen',business:'users'})[id] || 'book')}</span>${icon('chevron',18)}</div>
@@ -404,7 +412,7 @@ function runLab(form,source) {
   runWorkbench(form,kind,payload,(result,text,finish) => {
     const actual = kind === 'sql' ? result.rows : result
     const correct = kind === 'excel' ? result.valid : matchesLabResult(kind,actual,task.expected)
-    if (correct) withLatestState(() => save(true))
+    if (correct) withLatestState(() => save(true)).catch(showActionError)
     finish(correct ? 'Result matches. Task passed.' : 'Result differs. Check the task requirements and try again.',text)
   })
 }
@@ -414,15 +422,23 @@ function runWorkbench(form,kind,source,onResult,journey=false) {
   const output = form.querySelector('#lab-output')
   const button = form.querySelector('button')
   labStop?.()
-  const worker = new Worker(new URL('./lab-worker.js?v=hands-on-foundations',import.meta.url),{type:'module'})
+  let worker
+  try {
+    worker = new Worker(new URL('./lab-worker.js?v=academy-refresh',import.meta.url),{type:'module'})
+  } catch {
+    status.textContent = 'This browser could not start the lab. Your work is still in the editor.'
+    return
+  }
   button.disabled = true
+  form.setAttribute('aria-busy','true')
   status.textContent = kind === 'python' ? 'Starting Python and running your code…' : 'Running…'
   output.hidden = true
   const finish = (message,text) => {
     clearTimeout(timeout)
     worker.terminate()
     labStop = null
-    button.disabled = false
+    form.removeAttribute('aria-busy')
+    button.disabled = pendingForms.has(form)
     status.textContent = message
     output.textContent = text || ''
     output.hidden = !text
@@ -435,7 +451,11 @@ function runWorkbench(form,kind,source,onResult,journey=false) {
     if (error) {finish('Check your input and try again.',error); return}
     const rows = kind === 'sql' ? [result.columns,...result.rows] : kind === 'audit' ? result.rows : null
     const text = rows ? rows.map(row => row.join(' | ')).join('\n') : String(kind === 'excel' ? result.actual : result)
-    onResult(result,text,finish)
+    try {
+      onResult(result,text,finish)
+    } catch {
+      finish('The lab returned an unreadable result. Try running your work again.')
+    }
   },{once:true})
   worker.postMessage({kind,source,journey,taskIndex:Number(form.dataset.index)-1})
 }
@@ -683,6 +703,19 @@ function settings(path,p,pref) {
 }
 
 function render(moveFocus = false) {
+  try {
+    renderPage(moveFocus)
+  } catch {
+    showRecovery(root,route)
+    root.querySelector('a').addEventListener('click',event => {
+      if (location.hash !== '#dashboard') return
+      event.preventDefault()
+      route()
+    })
+  }
+}
+
+function renderPage(moveFocus) {
   if (!state.preferences) {
     root.innerHTML = wizard()
   } else {
@@ -701,13 +734,17 @@ function render(moveFocus = false) {
     root.innerHTML = `<div class="shell"><aside class="sidebar"><a class="brand-link" href="#dashboard">${brand}</a>
       <nav aria-label="Main navigation">${Object.entries(nav).map(([key,[title,symbol]]) => `<a class="nav-link ${key === active ? 'active' : ''}" href="#${key}" ${key === active ? 'aria-current="page"' : ''}>${icon(symbol,19)}<span>${title}</span></a>`).join('')}</nav>
       <div class="sidebar-footer"><span class="footer-icon">${icon('target',18)}</span><div><small>YOUR CAREER GOAL</small><strong>${html(path.role)}</strong></div></div>
-    </aside><main class="main" id="main" tabindex="-1">${storageError ? `<p class="notice" role="alert">${html(storageError)}</p>` : ''}${(Object.hasOwn(pages,page) ? pages[page] : pages.dashboard)()}</main></div>`
+    </aside><main class="main" id="main" tabindex="-1">${storageError ? `<p class="notice" role="alert">${html(storageError)}</p>` : ''}${(Object.hasOwn(pages,page) ? pages[page] : () => unavailablePage())()}</main></div>`
   }
   if (feedbackButton) root.querySelector('[data-feedback-slot]')?.append(feedbackButton)
   if (moveFocus) {
     window.scrollTo(0,0)
-    document.querySelector('main')?.focus()
+    document.querySelector('main')?.focus({preventScroll:true})
   }
+}
+
+function unavailablePage() {
+  return `<section class="reading">${heading('Page not found','That address may be outdated.')} ${link('Go to Home','dashboard')}</section>`
 }
 
 function route() {
@@ -756,7 +793,17 @@ function withLatestState(operation) {
     refreshState()
     return operation()
   }
-  return navigator.locks ? navigator.locks.request(STORAGE,run) : run()
+  return navigator.locks ? navigator.locks.request(STORAGE,run) : Promise.resolve().then(run)
+}
+function showActionError() {
+  storageError = 'That action couldn’t be completed. Try again.'
+  const main = root.querySelector('main')
+  if (!main) return
+  const alert = main.querySelector('.action-error') || document.createElement('p')
+  alert.className = 'notice action-error'
+  alert.setAttribute('role','alert')
+  alert.textContent = storageError
+  main.prepend(alert)
 }
 function save(active = false) {
   if (active && !state.progress.activity.includes(today())) state.progress.activity.push(today())
@@ -784,9 +831,9 @@ function go(routeName) {
 
 root.addEventListener('click', event => {
   const button = event.target.closest('button[data-action]')
-  if (button) withLatestState(() => {
+  if (button && !button.disabled) withLatestState(() => {
     if (root.contains(button)) handleClick(button)
-  })
+  }).catch(showActionError)
 })
 
 function handleClick(button) {
@@ -892,7 +939,7 @@ root.addEventListener('change', async event => {
     if (input.value === 'default') delete state.preferences.overrides[id]
     else state.preferences.overrides[id] = input.value
     save()
-  })
+  }).catch(showActionError)
   if (input.id === 'import' && input.files[0]) {
     openSettings.add('data')
     try {
@@ -915,12 +962,19 @@ root.addEventListener('change', async event => {
 root.addEventListener('submit', event => {
   event.preventDefault()
   const form = event.target
+  if (pendingForms.has(form) || form.getAttribute('aria-busy') === 'true') return
   const data = new FormData(form)
-  const run = event.submitter?.name === 'run'
+  const button = event.submitter
+  const run = button?.name === 'run'
+  pendingForms.add(form)
+  if (button) button.disabled = true
   withLatestState(() => {
     if (!root.contains(form) || !state.preferences) return
     if (form.id === 'journey-form' && run) runJourneyWork(form,data)
     else handleSubmit(form,data)
+  }).catch(showActionError).finally(() => {
+    pendingForms.delete(form)
+    if (button && form.getAttribute('aria-busy') !== 'true') button.disabled = false
   })
 })
 

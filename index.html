@@ -3,16 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f7f5f0">
+<meta name="theme-color" content="#111a26">
+<meta name="description" content="Learn data analytics by working through a 50-day journey and practising in spreadsheet, SQL and Python labs.">
 <meta name="datapath-feedback-endpoint" content="https://datapath-academy-feedback.bestsky256.chatgpt.site/feedback">
 <title>DataPath Academy</title>
-<link rel="stylesheet" href="./src/style.css?v=hands-on-foundations">
-<script type="module" src="./src/app.js?v=hands-on-foundations"></script>
-<script type="module" src="./src/site-feedback.js"></script>
+<link rel="stylesheet" href="./src/style.css?v=academy-refresh">
+<script type="module" src="./src/startup.js?v=academy-refresh"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<div id="app"></div>
+<div id="app">
+  <main id="main" class="startup card" aria-busy="true">
+    <h1>DataPath Academy</h1>
+    <p role="status">Opening your learning workspace…</p>
+    <div class="startup-lines" aria-hidden="true"><span></span><span></span><span></span></div>
+    <noscript><p>Enable JavaScript to open the learning workspace and labs.</p></noscript>
+  </main>
+</div>
 <div hidden><button type="button" id="feedback-open" class="secondary" hidden>Give feedback</button></div>
 <dialog id="site-feedback" aria-labelledby="feedback-title">
   <form method="dialog" class="feedback-dialog-header">

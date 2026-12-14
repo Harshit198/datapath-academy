@@ -11,6 +11,8 @@ const runtimeFiles = {
 await Promise.all(Object.entries(runtimeFiles).flatMap(([pkg,files]) =>
   files.map(file => cp('node_modules/'+pkg+'/'+file,'dist/src/vendor/'+file.split('/').at(-1)))))
 await Promise.all([
+  build({entryPoints:['src/app.js'],outfile:'dist/src/app.js',bundle:true,format:'esm',platform:'browser',minify:true}),
+  build({entryPoints:['src/lab-worker.js'],outfile:'dist/src/lab-worker.js',bundle:true,format:'esm',platform:'browser',minify:true,external:['./vendor/*']}),
   build({entryPoints:['fast-formula-parser'],outfile:'dist/src/vendor/formulas.js',bundle:true,format:'esm',platform:'browser',minify:true,legalComments:'eof'}),
   build({entryPoints:['sql.js'],outfile:'dist/src/vendor/sql.js',bundle:true,format:'esm',platform:'browser',minify:true,legalComments:'eof'})
 ])
