@@ -12,6 +12,34 @@ const keySecret = 'fixture-checkout-secret'
 const webhookSecret = 'fixture-webhook-secret'
 const sign = (secret,data) => createHmac('sha256',secret).update(data).digest('hex')
 
+test('live pilot permits only the configured Firebase account and hides mock payments',async () => {
+  let orders = 0
+  const server = checkoutServer({
+    pilotUid:'pilot',mockBank:true,firebase:{},
+    authenticate:async header => header?.slice(7),
+    service:{order:async () => { orders++; return {order_id:'order_fixture'} }}
+  })
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
+  const base = 'http://127.0.0.1:'+server.address().port
+  const request = (path,idToken) => fetch(base+path,{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken})
+  })
+  try {
+    const config = await (await fetch(base+'/api/config')).json()
+    assert.equal(config.mode,'live')
+    assert.equal(config.mockBank,false)
+    assert.match(await (await fetch(base)).text(),/real ₹21 UPI payment/)
+    assert.equal((await request('/api/create-order','other')).status,403)
+    assert.equal((await request('/api/verify-payment','other')).status,403)
+    assert.equal((await request('/api/learning-session','other')).status,403)
+    assert.equal(orders,0)
+    assert.equal((await request('/api/create-order','pilot')).status,201)
+    assert.equal(orders,1)
+  } finally {
+    await new Promise(resolve => server.close(resolve))
+  }
+})
+
 test('checkout requires sign-in and grants exactly 60 days only for captured ₹21 UPI',async () => {
   const store = paymentStore(':memory:')
   const start = Date.UTC(2026,11,13,10,15)

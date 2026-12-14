@@ -33,9 +33,10 @@ async function checkoutJson(response) {
 
 async function initialize() {
   const config = await fetch('/api/config')
-  if (!config.ok) throw new Error('Test checkout is unavailable.')
+  if (!config.ok) throw new Error('Checkout is unavailable.')
   const {firebase,mode,mockBank} = await checkoutJson(config)
-  if (mode !== 'test') throw new Error('Checkout is unavailable.')
+  if (mode !== 'test' && mode !== 'live') throw new Error('Checkout is unavailable.')
+  const testMode = mode === 'test'
   const auth = getAuth(initializeApp(firebase))
   let paymentPending = false
 
@@ -60,8 +61,8 @@ async function initialize() {
     mockBankButton.hidden = !mockBank || pay.hidden
     pay.disabled = mockBankButton.disabled = paymentPending
     status.textContent = result?.active
-      ? 'Test access active until '+new Date(result.expiresAt).toLocaleString()+'.'
-      : user ? 'Signed in. You can start a test payment.' : 'Sign in to try checkout.'
+      ? (testMode ? 'Test access' : 'Access')+' active until '+new Date(result.expiresAt).toLocaleString()+'.'
+      : user ? 'Signed in. You can start '+(testMode ? 'a test' : 'your')+' payment.' : 'Sign in to continue.'
   }
 
   const reportError = error => {status.textContent = error.message || 'Try again.'}
@@ -110,7 +111,7 @@ async function initialize() {
       const blockName = method === 'upi' ? 'Pay with UPI' : 'Mock bank payment'
       const checkout = new window.Razorpay({
         key:order.keyId,order_id:order.order_id,amount:order.amount,currency:order.currency,
-        name:'DataPath Academy',description:'60-day access pass (test)',
+        name:'DataPath Academy',description:'60-day access pass'+(testMode ? ' (test)' : ''),
         config:{display:{blocks:{selected:{name:blockName,instruments:[{method}]}},sequence:['block.selected'],preferences:{show_default_blocks:false}}},
         modal:{ondismiss:() => {
           release()

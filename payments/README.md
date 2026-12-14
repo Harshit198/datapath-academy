@@ -28,3 +28,20 @@ Before enabling real payments, deploy the backend with durable storage, protect 
 - [Razorpay Standard Checkout](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/)
 - [Razorpay webhooks](https://razorpay.com/docs/webhooks/)
 - [Firebase Google sign-in](https://firebase.google.com/docs/auth/web/google-signin)
+# Private live pilot
+
+Deploy the checkout as a single Node.js 24 HTTPS service with a persistent disk. From the repository root, build with `npm ci && npm run build` and start with `node payments/server.mjs`. Use an approved Razorpay checkout hostname and add that hostname to Firebase Authentication's authorized domains. Keep the public beta on its existing host during the pilot.
+
+Set these values in the hosting provider's private environment settings.
+
+| Variable | Value |
+| --- | --- |
+| `PAYMENT_MODE` | `live` |
+| `PAYMENT_BIND` | `0.0.0.0` |
+| `LIVE_PAYMENT_DB` | A new absolute path on the persistent disk, such as `/var/data/payments-live.sqlite` |
+| `LIVE_PILOT_UID` | The tester's Firebase Authentication user UID |
+| `FIREBASE_WEB_CONFIG` | The Firebase web app configuration as JSON |
+| `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` | The Live Mode key pair |
+| `RAZORPAY_WEBHOOK_SECRET` | The secret configured for this endpoint in Razorpay |
+
+Enable UPI and automatic capture in Razorpay Live Mode and subscribe the live HTTPS endpoint at `/api/razorpay/webhook` to `payment.captured`. Sign in with the pilot account and pay ₹21 once. Verify the captured payment in Razorpay, reopen checkout to confirm the original 60-day expiry, and open the protected course. A different Google account should be denied before an order is created.
