@@ -245,7 +245,24 @@ pre {overflow:auto;padding:12px;background:#f2f3ec;border-radius:8px}
 .journey-check label,.journey-check input {display:block}
 .journey-check input {max-width:180px}
 .journey-notes {white-space:pre-wrap;overflow-wrap:anywhere}
-.site-feedback:has(#feedback-open:not([hidden])) {padding:16px;display:flex;justify-content:center}
+:root:has(#feedback-open:not([hidden])) {--feedback-bar-height:56px;scroll-padding-top:var(--feedback-bar-height)}
+.site-feedback {display:none}
+.site-feedback:has(#feedback-open:not([hidden])) {
+  position:sticky;
+  top:0;
+  z-index:3;
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  height:var(--feedback-bar-height);
+  padding-inline:clamp(15px,4vw,62px);
+  border-bottom:1px solid var(--line);
+  background:var(--bg);
+}
+.site-feedback + #app .sidebar {top:var(--feedback-bar-height,0px)}
+@media (min-width:661px) {
+  .site-feedback + #app .sidebar {height:calc(100svh - var(--feedback-bar-height,0px));overflow-y:auto}
+}
 #site-feedback {width:min(640px,calc(100% - 32px));max-height:90vh;padding:20px;border:1px solid var(--line);border-radius:12px;background:white;color:var(--ink)}
 #site-feedback::backdrop {background:#17282088}
 .feedback-dialog-header {display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px}
