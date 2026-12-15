@@ -5,11 +5,14 @@ import {restoreCases} from './cases.js'
 import {dailyScore} from './mastery.js'
 import {questions} from './questions.js'
 import {handsOn} from './hands-on.js'
+import {studyMinutes} from './study-plan.js'
+import {workshop,workshopModes} from './workshop.js'
+import {guidedLabs} from './guided-labs.js'
 import {roles, levels, coding, goals, skills, lessons, projects, interview} from './catalog.js'
 
 export const STORAGE = 'datapath-academy'
-export const defaults = {role:'data-analyst', level:levels[0], coding:coding[3], goal:goals[1], overrides:{}, job:[]}
-export const newState = () => ({version:8, preferences:null, progress:{completed:[], bookmarks:[], projects:[], attempts:{}, interviews:{}, activity:[], drills:{}, daily:null, bestDailyScore:0, cases:{}, lessonChecks:{}, journey:{}, journeyWork:{}, labs:{}, mixed:emptyMixed()}})
+export const defaults = {role:'data-analyst', level:levels[0], coding:coding[3], goal:goals[1], overrides:{}, job:[], dailyMinutes:60, language:'en', modes:{}}
+export const newState = () => ({version:8, preferences:null, progress:{completed:[], bookmarks:[], projects:[], attempts:{}, interviews:{}, activity:[], drills:{}, daily:null, bestDailyScore:0, cases:{}, lessonChecks:{}, journey:{}, journeyWork:{}, labs:{}, workshop:{}, guided:{}, mixed:emptyMixed()}})
 const priorities = ['Required','Recommended','Optional','Not prioritized']
 const record = value => value && typeof value === 'object' && !Array.isArray(value)
 const known = (object, key) => typeof key === 'string' && Object.hasOwn(object,key)
@@ -25,6 +28,9 @@ export function preferences(input) {
     role:known(roles,input.role) ? input.role : defaults.role,
     level:choice(levels,input.level,defaults.level), coding:choice(coding,input.coding,defaults.coding),
     goal:choice(goals,input.goal,defaults.goal),
+    dailyMinutes:choice(studyMinutes,Number(input.dailyMinutes),defaults.dailyMinutes),
+    language:choice(['en','hi-Latn'],input.language,'en'),
+    modes:Object.fromEntries(['excel','sql','python'].filter(kind => known(workshopModes,input.modes?.[kind])).map(kind => [kind,input.modes[kind]])),
     overrides:Object.fromEntries(Object.entries(record(input.overrides) ? input.overrides : {}).filter(([id,value]) => known(skills,id) && ['include','exclude'].includes(value))),
     job:normalizeJob(input.job)
   }
@@ -60,10 +66,21 @@ export function restore(raw) {
   ).map(([day,work]) => [day,{source:work.source.slice(0,10000),output:work.output.slice(0,8000)}]))
   const labs = Object.fromEntries(Object.entries(record(p.labs) ? p.labs : {}).filter(([kind]) => Object.hasOwn(handsOn,kind))
     .map(([kind,tasks]) => [kind,list(tasks,index => Number.isInteger(index) && index >= 1 && index <= handsOn[kind].tasks.length)]))
+  const workshopEvidence = Object.fromEntries(workshop.flatMap(({id}) => {
+    const value = p.workshop?.[id]
+    if (!record(value) || !date(value.day)) return []
+    return [[id,{day:value.day,assisted:value.assisted === true,
+      attempts:counts(value.attempts) ? value.attempts : 0,
+      failed:value.failed === true,
+      answer:typeof value.answer === 'string' ? value.answer.slice(0,1000) : '',
+      note:typeof value.note === 'string' ? value.note.slice(0,1000) : ''}]]
+  }))
+  const guided = Object.fromEntries(Object.entries(record(p.guided) ? p.guided : {}).filter(([kind]) => Object.hasOwn(guidedLabs,kind))
+    .map(([kind,passed]) => [kind,list(passed,id => guidedLabs[kind].activities.some(activity => activity.id === id))]))
   return {version:8,preferences:preferences(input.preferences),progress:{
     completed:list(p.completed ?? (input.version === 1 ? p.completedLessons : undefined), id => known(lessons,id)),
     bookmarks:list(p.bookmarks,id => known(lessons,id)), projects:list(p.projects,id => known(projects,id)),
-    attempts,interviews,activity:list(p.activity,date),drills,daily,bestDailyScore:Math.max(bestDailyScore,lastDailyScore),cases:restoreCases(p.cases),lessonChecks:restoreChecks(p.lessonChecks),journey,journeyWork,labs,mixed:restoreMixed(p.mixed)
+    attempts,interviews,activity:list(p.activity,date),drills,daily,bestDailyScore:Math.max(bestDailyScore,lastDailyScore),cases:restoreCases(p.cases),lessonChecks:restoreChecks(p.lessonChecks),journey,journeyWork,labs,workshop:workshopEvidence,guided,mixed:restoreMixed(p.mixed)
   }}
 }
 export function load(storage) {
@@ -152,7 +169,7 @@ export function pathFor(pref, progress = newState().progress) {
   let used = 0
   const session = []
   for (const id of order.filter(id => recommendationSet.has(id) && !done.has(id))) {
-    if (used + lessons[id].minutes > studySessionMinutes && session.length) break
+    if (used + lessons[id].minutes > (pref.dailyMinutes || studySessionMinutes) && session.length) break
     used += lessons[id].minutes
     session.push(id)
   }
