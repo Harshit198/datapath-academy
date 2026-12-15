@@ -359,3 +359,42 @@ test('each role plan uses a declared budget and keeps prerequisites with selecte
     }
   }
 })
+
+test('interactive foundations have valid teaching order, distinct practice and transfer checks',async () => {
+  const {studioTracks,gradeStudioTask} = await import('../src/concept-studio.js')
+  assert.equal(Object.keys(studioTracks).length,4)
+  const seen = new Set()
+  for (const [track,section] of Object.entries(studioTracks)) {
+    for (const item of section.topics) {
+      const key = track+'/'+item.id
+      assert.ok(!seen.has(key))
+      assert.ok(item.requires.every(id => seen.has(track+'/'+id)))
+      assert.notEqual(item.tasks[0].prompt,item.tasks[1].prompt)
+      for (const task of item.tasks) {
+        assert.ok(gradeStudioTask(task,String(task.answer)))
+        assert.equal(gradeStudioTask(task,''),false)
+        if (task.options) assert.ok(Object.hasOwn(task.options,task.answer))
+      }
+      seen.add(key)
+    }
+  }
+  assert.equal(seen.size,16)
+})
+
+test('foundation review advances after delayed independent success and retains the original mistake',async () => {
+  const {studioAttempt} = await import('../src/concept-studio.js')
+  const initial = studioAttempt(null,0,'0',false,true,'2026-12-14')
+  assert.equal(initial.state,'repair')
+  assert.equal(initial.due,'2026-12-15')
+  const guided = studioAttempt(initial,0,'70',true,true,'2026-12-14')
+  assert.equal(guided.state,'guided')
+  const independent = studioAttempt(guided,1,'60',true,false,'2026-12-15')
+  assert.equal(independent.due,'2026-12-18')
+  const retained = studioAttempt(independent,1,'60',true,false,'2026-12-18')
+  assert.equal(retained.state,'retained')
+  assert.equal(retained.due,'2026-12-25')
+  assert.deepEqual(retained.mistake,{variant:0,answer:'0'})
+  const state = newState()
+  state.progress.studio['maths/rates'] = retained
+  assert.deepEqual(restore(state).progress.studio['maths/rates'],retained)
+})

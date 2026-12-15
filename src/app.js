@@ -6,6 +6,8 @@ import {toolFoundations,labFoundation} from './tool-foundations.js'
 import {demoOrders,workshop,workshopModes} from './workshop.js'
 import {renderWorkshop} from './workshop-view.js'
 import {guidedLabs,pythonGuidedFiles,sqlGuidedTables} from './guided-labs.js'
+import {gradeStudioTask,studioAttempt,studioTopics} from './concept-studio.js'
+import {renderStudio,studioStateLabel,updateStudioDedup,updateStudioGrowth,updateStudioSlicer} from './concept-studio-view.js'
 import {accessDays,studyMinutes,studySlots,studyPlan} from './study-plan.js'
 import {firstReport,practiceData,rowsToCsv} from './practice-data.js'
 import {showRecovery} from './recovery.js'
@@ -68,7 +70,7 @@ const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox
 const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const brand = `<div class="brand"><span class="brand-icon">${icon('logo',22)}</span><span>DataPath<small>ACADEMY</small></span></div>`
 const nav = {dashboard:['Home','home'], learning:['My Learning','book'], practice:['Practice','practice'], achievements:['Progress','trophy'], settings:['Settings','settings']}
-const navParent = {journey:'learning', workshop:'learning', guided:'learning', plan:'learning', foundations:'learning', lesson:'learning', check:'learning', projects:'learning', labs:'practice', cases:'practice', interview:'practice', revision:'practice'}
+const navParent = {journey:'learning', workshop:'learning', guided:'learning', studio:'learning', plan:'learning', foundations:'learning', lesson:'learning', check:'learning', projects:'learning', labs:'practice', cases:'practice', interview:'practice', revision:'practice'}
 const roleIcons = ['sign','screen','sign','screen','users','target','sign','screen','settings','screen','target']
 const roleExamples = {
   'data-analyst':'Compare store performance using spreadsheets, SQL and charts.',
@@ -96,8 +98,27 @@ const heading = (title, small = '') => `<header class="page-head"><h1>${title}</
 const feedbackButton = document.querySelector('#feedback-open')
 const workshopLinks = [
   ['Day 1 Spreadsheet','workshop'],['SQL Joins','guided/sql'],
-  ['Python Files','guided/python'],['Study plan','plan']
+  ['Python Files','guided/python'],['Interactive foundations','studio'],['Study plan','plan']
 ]
+
+function storePreview() {
+  return `<section class="card lesson-content"><h2>Try your first store check</h2>
+    <p>Which orders actually brought in money? Select the rows to calculate today’s collections.</p>
+    <form id="onboard-demo"><fieldset><legend class="sr-only">Select paid orders</legend>
+      ${demoOrders.map(([id,status,amount]) => `<label class="option"><input type="checkbox" name="order" value="${id}"> Order ${id} · ${status} · ₹${amount}</label>`).join('')}
+    </fieldset><button class="secondary" type="submit">Check my total</button><p role="status">${html(demoFeedback)}</p></form></section>`
+}
+
+function welcomePage() {
+  return `<div class="onboard"><header class="onboard-head">${brand}<div class="onboard-actions"><span data-feedback-slot></span>
+    ${action('Skip setup','skip','quiet')}</div></header>
+    <main class="welcome-page" id="main" tabindex="-1"><section class="welcome-copy">
+      ${heading('Learn data skills by doing real work','Start with a shop’s sales, then build reports in Excel, SQL and Python. Follow the worked examples at your own pace.')}
+      <p>DataPath Academy’s current public beta is free. Your learning progress is saved in this browser.</p>
+      <div class="actions">${link('Set up my learning path','setup')}${action('Try Day 1','open-workshop:workshop','secondary')}</div>
+      <div class="actions">${action('Open interactive foundations','open-workshop:studio','text-link')}</div>
+    </section>${storePreview()}</main></div>`
+}
 
 function wizard() {
   const [field, title, description, options] = onboarding[step]
@@ -107,11 +128,7 @@ function wizard() {
         <p>Open an activity now, or set up your learning path below.</p>
         <div class="actions">${workshopLinks.map(([label,destination]) => action(label,'open-workshop:'+destination,'secondary')).join('')}</div>
       </section>` : ''}
-      ${step === 0 ? `<section class="card lesson-content"><h2>Try your first store check</h2>
-        <p>Which orders actually brought in money? Select the rows to calculate today’s collections.</p>
-        <form id="onboard-demo"><fieldset><legend class="sr-only">Select paid orders</legend>
-          ${demoOrders.map(([id,status,amount]) => `<label class="option"><input type="checkbox" name="order" value="${id}"> Order ${id} · ${status} · ₹${amount}</label>`).join('')}
-        </fieldset><button class="secondary" type="submit">Check my total</button><p role="status">${html(demoFeedback)}</p></form></section>` : ''}
+      ${step === 0 ? storePreview() : ''}
       <div class="onboard-meta"><span>YOUR LEARNING PATH</span><span>Step ${step+1} of ${onboarding.length}</span></div>
       <div class="steps" role="progressbar" aria-label="Setup progress" aria-valuenow="${step+1}" aria-valuemin="1" aria-valuemax="${onboarding.length}">${onboarding.map((_,i) => `<span class="${i <= step ? 'filled' : ''}"></span>`).join('')}</div>
       ${heading(title,description)}
@@ -133,6 +150,7 @@ function dashboard(path, p) {
   const next = nextJourneyDay(p.journey)
   const completed = Object.keys(p.journey).length
   const percent = Math.round(100 * completed / journeyDays.length)
+  const due = Object.values(p.studio).filter(record => record.state === 'repair' || record.due <= today()).length
   const modules = Object.entries(courses).map(([id,title]) => {
     const entries = path.order.filter(key => lessons[key].course === id && path.practice.includes(key))
     return [id,title,entries]
@@ -141,6 +159,7 @@ function dashboard(path, p) {
     <div class="dashboard-actions"><div class="streak">${icon('flame',21)} <strong>${streak(p.activity)}</strong> day streak</div><div data-feedback-slot></div></div></div>
     <section class="card lesson-content workshop-entry"><h2>Guided workshops</h2>
       <div class="actions">${workshopLinks.map(([label,destination]) => link(label,destination,'secondary')).join('')}</div>
+      ${due ? link('Review '+due+' foundation '+(due === 1 ? 'topic' : 'topics'),'revision','text-link') : ''}
     </section>
     <section class="overview-grid" aria-label="Learning overview">
       <article class="resume"><div class="resume-content">
@@ -305,6 +324,7 @@ function library(path, p, course) {
       ${link('Optional review questions','practice/'+id,'text-link')}
     </li>`).join('')}</ol></section>`
   return heading('My Learning') +
+    `<section class="card lesson-content"><h2>Interactive foundations</h2><p>Try data literacy, maths, business metrics and Power BI simulations before using them in a lab.</p>${link('Explore interactive foundations','studio','secondary')}</section>` +
     `<section class="card lesson-content"><h2>50-day analyst journey</h2><p>${Object.keys(p.journey).length} of ${journeyDays.length} days complete</p>${link('View full journey','journey')}</section>
     <section class="card lesson-content"><h2>Guided workshops</h2><p>Follow a worked example, run your solution and test it on changed data.</p>
       <div class="actions">${link('Store sales workshop','workshop','secondary')}
@@ -467,8 +487,10 @@ function foundationExample(lesson) {
 
 function lessonHelp(id,item,content) {
   const key = 'workshop-reference-'+id
+  const foundation = {spreadsheet:'data',analysis:'maths',bi:'powerbi',business:'business'}[item.course]
   return `<details class="card"><summary>I need help understanding this</summary>
     ${item.prerequisites.length ? `<p>Review first: ${item.prerequisites.map(key => link(html(lessons[key].title),'lesson/'+key,'text-link')).join(' · ')}.</p>` : ''}
+    ${foundation ? link('Open a related interactive foundation','studio/'+foundation,'text-link') : ''}
     <details><summary>Show a worked example</summary><p>${html(content.worked)}</p></details>
     <details><summary>Save a personal reference note</summary>
       <label>My note<textarea data-reference-note="${key}" maxlength="1000" rows="3">${html(readJourneyDraft(key) ?? '')}</textarea></label>
@@ -519,8 +541,14 @@ function guidedLabPage(tool,id,progress) {
   const dataset = tool === 'sql'
     ? sqlGuidedTables.map(table => `<h3>${table.name}</h3>${sheetTable([table.columns,...table.rows])}`).join('')
     : `<pre><code>${html(pythonGuidedFiles[0])}</code></pre>`
+  const demo = tool === 'sql' && id === 'keys' ? `<details data-join-demo><summary>Match one order before writing SQL</summary>
+    <label>Order ID ${dropdown('join-order',sqlGuidedTables[1].rows.map(row => [row[0],row[0]]),101)}</label>
+    <p><output aria-live="polite">Order 101 → customer ID 1 → Asha</output></p></details>` :
+    tool === 'python' && id === 'normalize' ? `<details data-python-demo><summary>Step through the status check</summary>
+    <label>Choose a row ${dropdown('trace-row',pythonGuidedFiles[0].trim().split('\n').slice(1).map((line,index) => [index,line.split(',')[0]]),0)}</label>
+    <p><output aria-live="polite">P01: "paid" → "paid" → include</output></p></details>` : ''
   return `<div class="reading lab-reading">${back}${heading(item.title,'Activity '+(index+1)+' of '+track.activities.length+' · about '+item.minutes+' min')}
-    <section class="card lesson-content"><h2>Understand the logic</h2><p>${html(item.concept)}</p>${learningFlow(item.flow,item.title+' diagram')}</section>
+    <section class="card lesson-content"><h2>Understand the logic</h2><p>${html(item.concept)}</p>${learningFlow(item.flow,item.title+' diagram')}${demo}</section>
     <div class="lab-workspace"><aside class="card lab-brief" aria-label="Task instructions"><h2>Your task</h2><p>${html(item.task)}</p></aside>
     <details class="card"><summary>Inspect the practice data</summary>${dataset}</details>
     <form class="card exercise" id="guided-lab" data-tool="${tool}" data-activity="${id}">
@@ -538,7 +566,7 @@ function guidedLabPage(tool,id,progress) {
 
 function planPage(path,p,pref) {
   const plan = studyPlan(path,lessons,pref.dailyMinutes,p.completed)
-  const due = revisions(path,p).length
+  const due = revisions(path,p).length + Object.values(p.studio).filter(record => record.state === 'repair' || record.due <= today()).length
   const last = [...p.activity].sort().at(-1)
   const missed = last ? (new Date(today())-new Date(last))/86400000 : 0
   return `<div class="reading">${heading('Your study plan',html(path.role)+' · '+pref.dailyMinutes+' minutes per session')}
@@ -913,12 +941,27 @@ function revisionPage(path,p) {
     return `<a class="list-row" href="#${item.type}/${item.id}"><span class="row-icon">${icon('review',18)}</span><span class="row-main"><strong>${html(title)}</strong><small>${item.reason}</small></span>${icon('chevron',18)}</a>`
   }).join('')
   const workshopNotes = workshop.filter(item => p.workshop[item.id])
+  const foundationReviews = Object.entries(p.studio).sort(([,a],[,b]) =>
+    Number(b.state === 'repair')-Number(a.state === 'repair') || a.due.localeCompare(b.due))
   const personalNotes = Object.entries(lessons).flatMap(([id,item]) => {
     const note = readJourneyDraft('workshop-reference-'+id)
     return note ? [{id,title:item.title,note}] : []
   })
   return link('← Practice','practice','back-link') + heading('Revision','Review previous work and revisit the concepts that need more practice.') +
     `<div class="list">${rows || empty('No course reviews due.')}</div>
+    <section class="card lesson-content"><h2>Foundation review queue</h2>
+      ${foundationReviews.length ? `<label>Search foundation reviews<input type="search" id="studio-review-search"></label>` : '<p>Complete an interactive foundation exercise to start your review queue.</p>'}
+      <div id="studio-review-notes">${foundationReviews.map(([key,record]) => {
+        const topic = studioTopics[key]
+        const mistake = record.mistake && topic.tasks[record.mistake.variant]
+        const previousAnswer = mistake?.options?.[record.mistake.answer] || record.mistake?.answer || ''
+        return `<details><summary>${html(topic.title)} · ${studioStateLabel[record.state]}${record.due <= today() ? ' · Due for review' : ''}</summary>
+          <p>Next review ${html(record.due)}.</p>
+          ${mistake ? `<p>${html(mistake.prompt)}</p><p>Your attempt: ${html(previousAnswer)}</p><p>${html(mistake.why)}</p>` : ''}
+          <div class="actions">${link('Review the concept','studio/'+key,'secondary')}${link('Try another case','studio/'+key+(record.variant === 0 ? '/transfer' : ''),'secondary')}</div>
+        </details>`
+      }).join('')}</div>
+      ${link('Browse interactive foundations','studio','secondary')}</section>
     ${personalNotes.length ? `<section class="card lesson-content"><h2>Personal reference notes</h2>
       <label>Search your notes<input type="search" id="reference-search"></label>
       <div id="reference-notes">${personalNotes.map(item => `<details><summary>${html(item.title)}</summary><p>${html(item.note)}</p>
@@ -983,9 +1026,9 @@ function render(moveFocus = false) {
 
 function renderPage(moveFocus) {
   if (!state.preferences) {
-    root.innerHTML = wizard()
+    root.innerHTML = studyRoute === 'dashboard' || studyRoute === 'start' ? welcomePage() : wizard()
   } else {
-    const [page,id,subroute] = studyRoute.split('/')
+    const [page,id,subroute,variant] = studyRoute.split('/')
     const pref = state.preferences
     const p = state.progress
     const path = pathFor(pref,p)
@@ -993,6 +1036,8 @@ function renderPage(moveFocus) {
       dashboard:() => dashboard(path,p), journey:() => journeyPage(p,id,id === '1' && subroute === 'replay'), learning:() => library(path,p,id), practice:() => practice(path,p,id), foundations:() => id ? toolFoundationPage(id) : foundationsPage(),
       plan:() => planPage(path,p,pref), workshop:() => renderWorkshop({id,pref,progress:p,html,link,heading,readDraft:readJourneyDraft,table:sheetTable}),
       guided:() => guidedLabPage(id,subroute,p),
+      studio:() => renderStudio({track:id,id:subroute,variant,pref,progress:p,heading,html,link,learningFlow,unavailable:unavailablePage,readDraft:readJourneyDraft}),
+      setup:() => dashboard(path,p), start:() => dashboard(path,p),
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
       check:() => Object.hasOwn(lessons,id) ? showLessonCheck(id,p) : library(path,p),
       interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), labs:() => labPage(p,id,Number(subroute || 1)), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
@@ -1039,7 +1084,7 @@ function readJourneyDraft(number) {
     return undefined
   }
 }
-const isEditorDraft = key => typeof key === 'string' && (key.startsWith('lab-') || key.startsWith('workshop-') || key.startsWith('guided-') || key === 'ai-query')
+const isEditorDraft = key => typeof key === 'string' && (key.startsWith('lab-') || key.startsWith('workshop-') || key.startsWith('guided-') || key.startsWith('studio-') || key === 'ai-query')
 const isFirstReportDraft = key => key === 1 || (typeof key === 'string' && key.startsWith('1-'))
 function writeJourneyDraft(number,notes) {
   journeyDrafts.set(number,notes)
@@ -1124,7 +1169,7 @@ function handleClick(button) {
   if (type === 'skip' || type === 'next' && step === onboarding.length - 1) {
     state.preferences ??= preferences(type === 'skip' ? defaults : draft)
     save()
-    go(studyRoute)
+    go(['start','setup'].includes(studyRoute) ? 'dashboard' : studyRoute)
     return
   }
   if (type === 'back' || type === 'next') {
@@ -1350,6 +1395,25 @@ function workshopAttempt(form,data) {
 
 function handleSubmit(form,data) {
   if (form.id === 'workshop-task') {workshopAttempt(form,data);return}
+  if (form.id === 'studio-task') {
+    const {key,variant:rawVariant} = form.dataset
+    const variant = Number(rawVariant)
+    const answer = String(data.get('answer') ?? '').trim()
+    const activity = Object.hasOwn(studioTopics,key) && studioTopics[key].tasks[variant]
+    if (!activity || !answer) return
+    const day = today()
+    const assisted = variant === 0 || Boolean(readJourneyDraft('studio-hint-'+key+'-'+variant+'-'+day))
+    const correct = gradeStudioTask(activity,answer)
+    const evidence = studioAttempt(state.progress.studio[key],variant,answer,correct,assisted,day)
+    state.progress.studio[key] = evidence
+    writeJourneyDraft('studio-'+key+'-'+variant,answer)
+    save(correct)
+    form.querySelector('[role="status"]').textContent = correct
+      ? studioStateLabel[evidence.state]+'. '+activity.why+' Review on '+evidence.due+'.'
+      : 'Your result differs. '+activity.why+' Compare your reasoning, then try another case.'
+    if (!correct && variant === 1) writeJourneyDraft('studio-hint-'+key+'-'+variant+'-'+day,'1')
+    return
+  }
   if (form.id === 'guided-lab') {
     const {tool,activity:id} = form.dataset
     const downloadButton = form.querySelector('#guided-download')
@@ -1568,6 +1632,34 @@ root.addEventListener('input', event => {
   if (input.id === 'lab-source') writeJourneyDraft('lab-'+input.form.dataset.kind+'-'+input.form.dataset.index,input.value)
   if (input.id === 'guided-source') writeJourneyDraft('guided-'+input.form.dataset.tool+'-'+input.form.dataset.activity,input.value)
   if (input.id === 'ai-query-source') writeJourneyDraft('ai-query',input.value)
+  if (input.form?.id === 'studio-task' && input.name === 'answer') {
+    writeJourneyDraft('studio-'+input.form.dataset.key+'-'+input.form.dataset.variant,input.value)
+  }
+  const growth = input.closest('[data-studio-growth]')
+  if (growth) updateStudioGrowth(growth)
+  const slicer = input.closest('[data-studio-slicer]')
+  if (slicer) updateStudioSlicer(slicer)
+  const dedup = input.closest('[data-studio-dedup]')
+  if (dedup) updateStudioDedup(dedup)
+  const join = input.closest('[data-join-demo]')
+  if (join && input.name === 'join-order') {
+    const row = sqlGuidedTables[1].rows.find(order => order[0] === Number(input.value))
+    const customer = row && sqlGuidedTables[0].rows.find(item => item[0] === row[1])
+    if (customer) join.querySelector('output').textContent = 'Order '+row[0]+' → customer ID '+customer[0]+' → '+customer[1]
+  }
+  const trace = input.closest('[data-python-demo]')
+  if (trace && input.name === 'trace-row') {
+    const line = pythonGuidedFiles[0].trim().split('\n')[Number(input.value)+1]
+    if (line) {
+      const [payment,,status] = line.split(',')
+      const normalized = status.trim().toLowerCase()
+      trace.querySelector('output').textContent = payment+': '+JSON.stringify(status)+' → '+JSON.stringify(normalized)+' → '+(normalized === 'paid' ? 'include' : 'exclude')
+    }
+  }
+  if (input.id === 'studio-review-search') {
+    const term = input.value.trim().toLowerCase()
+    for (const note of root.querySelectorAll('#studio-review-notes details')) note.hidden = !note.textContent.toLowerCase().includes(term)
+  }
   if (input.dataset.referenceNote) writeJourneyDraft(input.dataset.referenceNote,input.value)
   if (input.id === 'reference-search') {
     const term = input.value.trim().toLowerCase()
@@ -1594,6 +1686,9 @@ root.addEventListener('input', event => {
 })
 root.addEventListener('toggle',event => {
   const detail = event.target
+  if (detail.open && detail.matches('[data-studio-hint]')) {
+    writeJourneyDraft('studio-hint-'+detail.dataset.studioHint+'-'+detail.dataset.variant+'-'+today(),'1')
+  }
   if (detail.open && detail.matches('.workshop-help details')) {
     const id = detail.closest('.workshop-help').dataset.mission
     assistedMissions.add(id)

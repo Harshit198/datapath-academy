@@ -365,3 +365,17 @@ form[aria-busy="true"] #lab-status::before {content:"";display:inline-block;widt
 #onboard-demo .option + .option {margin-top:6px}
 
 .workshop-entry .actions {margin-block:8px 0}
+
+.welcome-page {width:min(1100px,calc(100% - 32px));margin:clamp(24px,6vw,72px) auto;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(18px,5vw,58px);align-items:start}
+.welcome-copy {padding:clamp(7px,2vw,24px) 0}
+#onboard-demo button {margin-top:8px}
+.studio form fieldset {padding:0;border:0;margin:0 0 12px}
+.studio form label {display:block}
+.studio form .option {display:flex}
+.studio form .option + .option {margin-top:6px}
+.studio form input[type=number] {display:block;width:min(100%,280px);margin:6px 0 12px}
+.studio-bars {display:grid;gap:7px}
+.studio-bars progress {width:100%}
+.studio output {font-weight:700}
+#studio-review-search {display:block;width:min(100%,360px);margin-top:5px}
+@media (max-width:720px) {.welcome-page {grid-template-columns:1fr}}
