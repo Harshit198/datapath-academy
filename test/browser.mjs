@@ -42,6 +42,7 @@ try {
   await desktop.getByText(/You selected ₹400/).waitFor()
   await desktop.getByRole('link',{name:'Set up my learning path'}).click()
   await title('What role are you aiming for?')
+  assert.equal(await desktop.getByRole('heading',{name:'Try your first store check'}).count(),0)
   assert.equal(await button('Continue').isEnabled(),false)
   for (const label of ['MIS Executive','Complete beginner','Prefer roles with minimal coding','Become job-ready']) {
     await desktop.locator('.options').getByText(label,{exact:true}).click()
@@ -108,7 +109,6 @@ try {
   await desktop.getByText('=SUM(C2:C10)',{exact:true}).click()
   await button('Check answer').click()
   await nav('Practice').click()
-  await desktop.getByText('Review library · optional quizzes and cases',{exact:true}).click()
   await desktop.getByRole('main').getByRole('link',{name:'Revision',exact:true}).click()
   await title('Revision')
   assert.ok(await desktop.getByText('Previous incorrect answer').isVisible())
@@ -151,7 +151,6 @@ try {
     await mobile.getByRole('heading',{name:page,exact:true}).waitFor()
   }
   await mobile.getByRole('navigation').getByRole('link',{name:'Practice',exact:true}).click()
-  await mobile.getByText('Review library · optional quizzes and cases',{exact:true}).click()
   await mobile.getByRole('main').getByRole('link',{name:'Interview Prep',exact:true}).click()
   await mobile.getByRole('heading',{name:'Interview Prep',exact:true}).waitFor()
   await mobile.getByRole('navigation').getByRole('link',{name:'Settings',exact:true}).click()
@@ -164,7 +163,7 @@ try {
   assert.equal(imported.preferences.role,'data-analyst')
   assert.deepEqual(imported.progress,backup.progress)
   await nav('Practice').click()
-  await desktop.getByText('Review library · optional quizzes and cases',{exact:true}).click()
+  await desktop.getByText('Optional quizzes',{exact:true}).click()
   await desktop.getByRole('link',{name:'Start Daily 10'}).click()
   await title('Daily 10')
   for (let i = 0; i < 10; i++) {
@@ -184,7 +183,7 @@ try {
   await title('Daily practice complete')
   assert.ok(await desktop.getByText('10 of 10 correct.',{exact:false}).isVisible())
   await mobile.getByRole('navigation').getByRole('link',{name:'Practice',exact:true}).click()
-  await mobile.getByText('Review library · optional quizzes and cases',{exact:true}).click()
+  await mobile.getByText('Optional quizzes',{exact:true}).click()
   await mobile.getByRole('link',{name:/Excel 0 of 3 levels/}).click()
   await mobile.getByRole('heading',{name:'Excel mastery'}).waitFor()
   for (let i = 0; i < 5; i++) {
@@ -234,7 +233,6 @@ try {
   await mobile.getByRole('link',{name:'Work toward SQL Mastery'}).click()
   await mobile.getByRole('heading',{name:'SQL mastery',exact:true}).waitFor()
   await nav('Practice').click()
-  await desktop.getByText('Review library · optional quizzes and cases',{exact:true}).click()
   await desktop.getByRole('main').getByRole('link',{name:'Case Lab',exact:true}).click()
   await title('Case Lab')
   const cases = desktop.getByRole('article').filter({has:desktop.getByRole('heading',{name:'The missing revenue',exact:true})})
@@ -260,11 +258,9 @@ try {
   await desktop.getByText(/SELECT region, SUM/).waitFor()
   await desktop.getByText(/2 of 3 decisions and calculations correct/).waitFor()
   await nav('Practice').click()
-  await desktop.getByText('Review library · optional quizzes and cases',{exact:true}).click()
   await desktop.getByRole('main').getByRole('link',{name:'Case Lab',exact:true}).click()
   await cases.getByRole('link',{name:'Review case',exact:true}).waitFor()
   await mobile.getByRole('navigation').getByRole('link',{name:'Practice',exact:true}).click()
-  await mobile.getByText('Review library · optional quizzes and cases',{exact:true}).click()
   await mobile.getByRole('main').getByRole('link',{name:'Case Lab',exact:true}).click()
   await mobile.getByRole('heading',{name:'Case Lab',exact:true}).waitFor()
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth),360)
@@ -298,7 +294,6 @@ try {
     }
   }
   await mobile.getByRole('navigation').getByRole('link',{name:'Practice',exact:true}).click()
-  await mobile.getByText('Review library · optional quizzes and cases',{exact:true}).click()
   await mobile.getByRole('link',{name:'Hands-on Labs',exact:true}).click()
   await mobile.getByRole('link',{name:'Open Excel lab',exact:true}).click()
   const workbook = mobile.waitForEvent('download')

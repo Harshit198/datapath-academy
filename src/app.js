@@ -96,10 +96,7 @@ const link = (label, route, css = 'primary') => `<a class="${css}" href="#${rout
 const empty = message => `<p class="empty">${message}</p>`
 const heading = (title, small = '') => `<header class="page-head"><h1>${title}</h1>${small ? `<p>${small}</p>` : ''}</header>`
 const feedbackButton = document.querySelector('#feedback-open')
-const workshopLinks = [
-  ['Day 1 Spreadsheet','workshop'],['SQL Joins','guided/sql'],
-  ['Python Files','guided/python'],['Interactive foundations','studio'],['Study plan','plan']
-]
+const previewRoutes = new Set(['workshop','studio'])
 
 function storePreview() {
   return `<section class="card lesson-content"><h2>Try your first store check</h2>
@@ -124,11 +121,6 @@ function wizard() {
   const [field, title, description, options] = onboarding[step]
   return `<div class="onboard"><header class="onboard-head">${brand}<div class="onboard-actions"><span data-feedback-slot></span>${action('Skip setup','skip','quiet')}</div></header>
     <main id="main" class="onboard-main" tabindex="-1">
-      ${step === 0 ? `<section class="card lesson-content workshop-entry"><h2>Start a guided workshop</h2>
-        <p>Open an activity now, or set up your learning path below.</p>
-        <div class="actions">${workshopLinks.map(([label,destination]) => action(label,'open-workshop:'+destination,'secondary')).join('')}</div>
-      </section>` : ''}
-      ${step === 0 ? storePreview() : ''}
       <div class="onboard-meta"><span>YOUR LEARNING PATH</span><span>Step ${step+1} of ${onboarding.length}</span></div>
       <div class="steps" role="progressbar" aria-label="Setup progress" aria-valuenow="${step+1}" aria-valuemin="1" aria-valuemax="${onboarding.length}">${onboarding.map((_,i) => `<span class="${i <= step ? 'filled' : ''}"></span>`).join('')}</div>
       ${heading(title,description)}
@@ -151,16 +143,8 @@ function dashboard(path, p) {
   const completed = Object.keys(p.journey).length
   const percent = Math.round(100 * completed / journeyDays.length)
   const due = Object.values(p.studio).filter(record => record.state === 'repair' || record.due <= today()).length
-  const modules = Object.entries(courses).map(([id,title]) => {
-    const entries = path.order.filter(key => lessons[key].course === id && path.practice.includes(key))
-    return [id,title,entries]
-  }).filter(([, ,ids]) => ids.length)
   return `<div class="dashboard-head"><div>${heading('Welcome to DataPath')}${path.role === roles.unsure[0] ? '<p class="career">Exploring career options</p>' : `<p class="career">${icon('target',19)}<span>${html(path.role)}</span></p>`}</div>
     <div class="dashboard-actions"><div class="streak">${icon('flame',21)} <strong>${streak(p.activity)}</strong> day streak</div><div data-feedback-slot></div></div></div>
-    <section class="card lesson-content workshop-entry"><h2>Guided workshops</h2>
-      <div class="actions">${workshopLinks.map(([label,destination]) => link(label,destination,'secondary')).join('')}</div>
-      ${due ? link('Review '+due+' foundation '+(due === 1 ? 'topic' : 'topics'),'revision','text-link') : ''}
-    </section>
     <section class="overview-grid" aria-label="Learning overview">
       <article class="resume"><div class="resume-content">
         <div class="eyebrow">50-DAY ANALYST JOURNEY</div><h2>${next ? html(next.title) : 'Journey complete'}</h2>
@@ -174,17 +158,11 @@ function dashboard(path, p) {
         <p>${completed} of ${journeyDays.length} days complete</p>
       </article>
     </section>
-    <section class="card lesson-content"><h2>Your next study session</h2>
-      <p>${state.preferences.dailyMinutes} minutes available. ${path.next ? 'Next role-based topic: '+html(lessons[path.next].title)+
-        (lessons[path.next].minutes > state.preferences.dailyMinutes ? '. Read the first explanation now and continue in your next session.' : '.') : 'You’re caught up with the role-based recommendations.'}</p>
-      <div class="actions">${link('Open study plan','plan')}${link('Quick revision','revision','secondary')}${link('Store sales workshop','workshop','secondary')}</div></section>
-    <section class="dashboard-courses"><div class="section-heading"><h2>Courses for your role</h2></div>
-      <div class="module-grid">${modules.map(([id,title,ids]) => {
-        const done = ids.filter(key => p.completed.includes(key)).length
-        return `<a class="module card" href="#learning/${id}"><div class="module-top"><span class="module-icon ${id}">${icon(({spreadsheet:'sign',database:'code',bi:'screen',business:'users'})[id] || 'book')}</span>${icon('chevron',18)}</div>
-          <h3>${html(title)}</h3><p>${done} of ${ids.length} path lessons complete</p><progress max="${ids.length}" value="${done}" aria-label="${html(title)} path lessons completed"></progress></a>`
-      }).join('')}</div>
-    </section>`
+    <div class="actions" aria-label="Learning shortcuts">
+      ${link('Browse lessons and workshops','learning','secondary')}
+      ${link('Practice in a lab','practice','secondary')}
+      ${link(due ? 'Review '+due+' due '+(due === 1 ? 'topic' : 'topics') : 'Revision','revision','secondary')}
+    </div>`
 }
 
 function sheetTable(rows,editable=false) {
@@ -324,14 +302,15 @@ function library(path, p, course) {
       ${link('Optional review questions','practice/'+id,'text-link')}
     </li>`).join('')}</ol></section>`
   return heading('My Learning') +
-    `<section class="card lesson-content"><h2>Interactive foundations</h2><p>Try data literacy, maths, business metrics and Power BI simulations before using them in a lab.</p>${link('Explore interactive foundations','studio','secondary')}</section>` +
-    `<section class="card lesson-content"><h2>50-day analyst journey</h2><p>${Object.keys(p.journey).length} of ${journeyDays.length} days complete</p>${link('View full journey','journey')}</section>
-    <section class="card lesson-content"><h2>Guided workshops</h2><p>Follow a worked example, run your solution and test it on changed data.</p>
+    `<section class="card lesson-content"><h2>Follow your path</h2><p>${Object.keys(p.journey).length} of ${journeyDays.length} days complete</p>
+      <div class="actions">${link('View full journey','journey')}${link('Open study plan','plan','secondary')}</div></section>
+    <section class="card lesson-content"><h2>Learn or refresh a skill</h2><p>Start with an explanation and a worked example when you’re new to a topic or coming back after a break.</p>
+      <div class="actions">${link('Interactive foundations','studio','secondary')}
+        ${Object.entries(toolFoundations).map(([key,track]) => link(track.title,'foundations/'+key,'secondary')).join('')}
+        ${link('Gen AI Foundations','foundations','secondary')}</div></section>
+    <section class="card lesson-content"><h2>Work through an example</h2><p>Follow the steps, run your solution and test it on changed data.</p>
       <div class="actions">${link('Store sales workshop','workshop','secondary')}
         ${Object.entries(guidedLabs).map(([key,track]) => link(track.title,'guided/'+key,'secondary')).join('')}</div></section>
-    <section class="card lesson-content"><h2>Start here or refresh your skills</h2><p>See how the data moves through a formula, a query or a short script, then try it yourself.</p>
-      <div class="actions">${Object.entries(toolFoundations).map(([key,track]) => link(track.title,'foundations/'+key,'secondary')).join('')}</div></section>
-    <section class="card lesson-content"><h2>Gen AI Foundations</h2><p>Learn how to use AI to draft, test and explain analysis.</p>${link('Read the guide','foundations','secondary')}</section>
     <details class="card"><summary>Recommended lessons for your role</summary><div class="list">${lessonRows(path.session,path,p) || empty('You’re caught up on required and recommended lessons.')}</div></details>
     <section><h2>Course library</h2><div class="list">${Object.entries(courses).map(([id,title]) => `<a class="list-row" href="#learning/${id}"><span class="row-icon">${icon('book',18)}</span><span class="row-main"><strong>${html(title)}</strong><small>${byCourse(id).filter(key => p.completed.includes(key)).length} of ${byCourse(id).length} lessons complete</small></span>${icon('chevron',18)}</a>`).join('')}</div></section>
     <section><h2>Apply what you’ve learned</h2>${link('Projects','projects','secondary')}</section>
@@ -803,21 +782,16 @@ function practice(path,p,id) {
   const dailyCount = Object.keys(dailySession(path,p).answers).length
   const placement = state.preferences.level !== levels[0]
   return heading('Practice','Work with data in a sheet or code editor.') +
-    `<section class="card lesson-content"><h2>Practice with real analyst tasks</h2>
-    <p>New to a tool or coming back after a break? Review the basics first. Each guide leads into the ${Object.values(handsOn).reduce((total,lab) => total+lab.tasks.length,0)} hands-on tasks across sales, delivery operations and store inventory.</p>
-    <div class="actions">${Object.entries(toolFoundations).map(([key,track]) => link(track.title,'foundations/'+key,'secondary')).join('')}
-      ${link('Browse all lab tasks','labs')}${link('Open your 50-day journey','journey','secondary')}</div>
-    <div class="actions">${Object.entries(guidedLabs).map(([key,track]) => link(track.title,'guided/'+key,'secondary')).join('')}</div></section>
-    <details class="card"><summary>Review library · optional quizzes and cases</summary>
-    <p>${total[0]} correct across ${total[1]} recorded review attempts.</p>
-    <div class="actions">${link('Hands-on Labs','labs','secondary')}${link('Case Lab','cases','secondary')}</div>` +
+    `<section class="card lesson-content"><h2>Hands-on Labs</h2>
+    <p>Work through ${Object.values(handsOn).reduce((total,lab) => total+lab.tasks.length,0)} analyst tasks across sales, delivery operations and store inventory.</p>
+    <div class="actions">${link('Hands-on Labs','labs')}${link('Case Lab','cases','secondary')}
+      ${link('Refresh a skill','learning','secondary')}${link('Revision','revision','secondary')}${link('Interview Prep','interview','secondary')}</div></section>
+    <details class="card"><summary>Optional quizzes</summary>
+    <p>${total[0]} correct across ${total[1]} recorded quiz attempts.</p>` +
     `<section class="card lesson-content"><h2>Mixed Practice</h2><p>Keep going at your level with a mix of role topics and material to review.</p>
     ${link(p.mixed.count ? 'Continue mixed practice' : 'Start mixed practice','practice/mixed')}</section>
     <section class="card lesson-content"><h2>Daily 10</h2><p>Practice your current topic, revisit earlier material and review missed questions. ${dailyCount} of 10 answered today.</p>
     ${link(dailyCount === 10 ? 'Review today’s answers' : dailyCount ? 'Continue Daily 10' : 'Start Daily 10','practice/daily')}</section>
-    <section><h2>Practice activities</h2><div class="actions">
-      ${link('Interview Prep','interview','secondary')}${link('Revision','revision','secondary')}
-    </div></section>
     <section><h2>Topic mastery</h2><div class="list">${practiceTopics(path).map(topic => {
       const level = currentLevel(topic,p.drills)
       return `<a class="list-row" href="#practice/mastery-${topic}"><span class="row-icon">${icon('target',18)}</span><span class="row-main"><strong>${masteryTopics[topic].title}</strong><small>${level} of 3 levels complete</small></span>${icon('chevron',18)}</a>`
@@ -1160,7 +1134,7 @@ root.addEventListener('click', event => {
 
 function handleClick(button) {
   const [type,id] = button.dataset.action.split(':')
-  if (type === 'open-workshop' && workshopLinks.some(([,destination]) => destination === id)) {
+  if (type === 'open-workshop' && previewRoutes.has(id)) {
     state.preferences ??= preferences(defaults)
     save()
     go(id)

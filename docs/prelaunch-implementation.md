@@ -81,3 +81,7 @@ Before charging learners, validate account ownership, successful and failed paym
 | `npm run test:browser` | Passed desktop, mobile and tablet flows, including runnable labs, navigation, saved data and feedback with a mocked delivery endpoint. |
 
 The repository has no separate lint script. Production checkout and real-device validation are outside these automated results.
+
+## Navigation consolidation
+
+Setup now starts with the role question and no longer repeats the landing demo. Home focuses on the next journey day, progress and three shortcuts. My Learning groups foundations, refresher guides and workshops. Practice leads with labs and cases, with optional quizzes collapsed by default. Original practice routes and saved attempts remain accessible.
