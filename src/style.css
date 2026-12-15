@@ -284,7 +284,7 @@ pre {max-width:100%;overflow:auto;padding:14px;background:#142437;color:#e7f1f9;
 @keyframes startup-pulse {from {opacity:.75} to {opacity:.35}}
 form[aria-busy="true"] #lab-status::before {content:"";display:inline-block;width:.8em;height:.8em;margin-inline-end:.65em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin {to {transform:rotate(360deg)}}
-#journey-source {font-family:ui-monospace,monospace;tab-size:2}
+#journey-source,#guided-source {font-family:ui-monospace,monospace;tab-size:2}
 #feedback-body textarea {resize:vertical}
 .sidebar :focus-visible,.resume :focus-visible {outline-color:var(--accent)}
 .resume-button:focus-visible {outline-color:white}

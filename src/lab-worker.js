@@ -4,6 +4,7 @@ import {sheetFunctions} from './sheet-functions.js'
 import {journeyPhases} from './journey.js'
 import {firstReport,firstReportNextShift,practiceData,practiceSetupSql,rowsToCsv} from './practice-data.js'
 import {demoOrders,transferOrders,transferChanged,transferTotals} from './workshop.js'
+import {guidedLabs,pythonGuidedFiles,sqlGuidedSetup} from './guided-labs.js'
 
 async function runExcel(source,rows=salesRows,position={row:5,col:6,sheet:'Sheet1'}) {
   const {default: FormulaParser} = await import('./vendor/formulas.js')
@@ -60,21 +61,25 @@ async function runWorkshopFormula(source) {
   return {actual:current,expected,valid:current === expected && alternate === other}
 }
 
-async function runSql(source,verifyChangedOrder=false) {
+async function openSql() {
   const {default: initSqlJs} = await import('./vendor/sql.js')
   const response = await fetch(new URL('./vendor/sql-wasm.wasm',import.meta.url))
   if (!response.ok) throw new Error('The SQLite runtime could not be loaded.')
-  const sqlite = await initSqlJs({wasmBinary:new Uint8Array(await response.arrayBuffer())})
-  const result = querySql(sqlite,source)
-  if (verifyChangedOrder) result.changedRows = querySql(sqlite,source,true).rows
+  return initSqlJs({wasmBinary:new Uint8Array(await response.arrayBuffer())})
+}
+
+async function runSql(source,verifyChangedOrder=false) {
+  const sqlite = await openSql()
+  const setup = setupSql+practiceSetupSql
+  const result = querySql(sqlite,source,setup)
+  if (verifyChangedOrder) result.changedRows = querySql(sqlite,source,setup+"UPDATE orders SET status = 'completed' WHERE order_id = 107;").rows
   return result
 }
 
-function querySql(sqlite,source,changed=false) {
+function querySql(sqlite,source,setup) {
   const db = new sqlite.Database()
   try {
-    db.run(setupSql+practiceSetupSql)
-    if (changed) db.run("UPDATE orders SET status = 'completed' WHERE order_id = 107;")
+    db.run(setup)
     db.run('PRAGMA query_only = ON;')
     const statement = db.prepare(source)
     try {
@@ -100,6 +105,10 @@ async function runPython(source,isJourney=false) {
     python.FS.writeFile('/home/pyodide/'+name+'.csv',rowsToCsv(dataset.rows))
   }
   if (isJourney) python.FS.writeFile('/home/pyodide/payments.csv',journeyPhases[5].csv)
+  return executePython(python,source)
+}
+
+function executePython(python,source) {
   let output = ''
   const append = line => {
     if (output.length < 8000) output += line.slice(0,8000-output.length)+'\n'
@@ -114,6 +123,33 @@ async function runPython(source,isJourney=false) {
   } finally {
     globals.destroy()
   }
+}
+
+async function runGuided(payload) {
+  const {tool,id,code} = JSON.parse(payload)
+  const activity = Object.hasOwn(guidedLabs,tool) && guidedLabs[tool].activities.find(item => item.id === id)
+  if (!activity || typeof code !== 'string' || code.length > 7000) throw new Error('Open a guided activity and enter your code.')
+  if (tool === 'sql') {
+    const sqlite = await openSql()
+    const results = [false,true].map(changed => querySql(sqlite,code,sqlGuidedSetup(changed)))
+    const passed = results.map(({rows},i) => JSON.stringify(rows) === JSON.stringify(activity.expected[i]))
+    return {passed,outputs:results.map(({columns,rows}) => [columns,...rows].map(row => row.map(value => value ?? 'NULL').join(' | ')).join('\n'))}
+  }
+  const {loadPyodide} = await import('./vendor/pyodide.mjs')
+  const python = await loadPyodide({jsglobals:Object.create(null)})
+  const outputs = pythonGuidedFiles.map((csv,index) => {
+    const directory = '/guided-'+index
+    python.FS.mkdir(directory)
+    python.FS.chdir(directory)
+    python.FS.writeFile('payments.csv',csv)
+    const stdout = executePython(python,code)
+    if (!activity.outputFile) return stdout
+    const file = directory+'/'+activity.outputFile
+    if (!python.FS.analyzePath(file).exists) return 'No '+activity.outputFile+' was created.'
+    if (python.FS.stat(file).size > 8000) return activity.outputFile+' is too large for this exercise.'
+    return python.FS.readFile(file,{encoding:'utf8'}).trim().replaceAll('\r\n','\n')
+  })
+  return {passed:outputs.map((value,i) => value === activity.expected[i]),outputs,file:activity.outputFile}
 }
 
 async function runSheet(source,taskIndex) {
@@ -140,10 +176,10 @@ async function runSheet(source,taskIndex) {
 }
 
 const routines = {excel:runSheet, sql:source => runSql(source), aiSql:source => runSql(source,true), python:runPython,
-  salesReport:source => runSalesReport(source), transfer:source => runSalesReport(source,true), workshopFormula:runWorkshopFormula}
+  salesReport:source => runSalesReport(source), transfer:source => runSalesReport(source,true), workshopFormula:runWorkshopFormula,guided:runGuided}
 self.addEventListener('message', async event => {
   const {kind, source, journey,taskIndex} = event.data
-  if (!Object.hasOwn(routines,kind) || typeof source !== 'string' || source.length > 10000) return
+  if (!Object.hasOwn(routines,kind) || typeof source !== 'string' || source.length > (kind === 'guided' ? 45000 : 10000)) return
   try {
     const result = await routines[kind](source.trim(),kind === 'excel' ? taskIndex : journey)
     self.postMessage({result})

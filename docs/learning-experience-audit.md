@@ -77,7 +77,8 @@ Project allocation at 15, 30, 45, 60 and 90 minutes per session is 90, 180, 270,
 
 - [x] P0 audit, guided spreadsheet workshop, practical report, transfer, progress evidence, contextual help and autosave.
 - [x] P0 time-based role plan, browser-local notes, prerequisite validation and phase-one regression checks.
-- [ ] P1 author equally complete SQL JOIN, Python loop, digital literacy and analytics math activity sequences. Build Power BI simulations only for concepts that can be represented accurately in the browser.
+- [x] P1 build and check six SQL JOIN activities and six Python file-handling activities. Each runnable task checks both practice data and changed data.
+- [ ] P1 expand the Python loop curriculum beyond CSV processing. Add digital literacy, analytics math and accurate Power BI activity sequences.
 - [ ] P1 complete a lesson-by-lesson audit of remaining explanations and difficulty jumps. Add missing examples on null handling, mixed-type CSV values, date logic, weighted averages, and filter context. Add guided and unseen independent practice where the catalogue currently relies on quizzes.
 - [ ] P1 schedule project milestones per role and verify prerequisite availability before each independently graded task. Broaden dynamic scenarios to vary schema, missing data and business rules with fixture-based validation.
 - [ ] P1 expand the revision notebook to keep attempt histories and adapt the next review interval to recall performance. Add reference tagging and exportable lecture notes. Expand Hinglish beyond the workshop and verify it with actual learners.
@@ -85,4 +86,4 @@ Project allocation at 15, 30, 45, 60 and 90 minutes per session is 90, 180, 270,
 - [ ] P2 conduct moderated beginner, returning and limited-time learner sessions; measure where help is needed and calibrate estimates. Review paid value, entitlement tests and any future gated release separately.
 - [ ] P2 consider optional tutoring or private learning analytics only after requirements and privacy choices are established. The current help uses authored explanations.
 
-The recommended next implementation is to give the SQL JOIN and Python input/loop prerequisites the same learn, practise, transfer and revise workflow as the store workshop.
+The next curriculum priorities are digital literacy, analytics maths and Power BI exercises. The guided SQL and Python workshops cover the main joins and file-handling workflows.

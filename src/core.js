@@ -7,11 +7,12 @@ import {questions} from './questions.js'
 import {handsOn} from './hands-on.js'
 import {studyMinutes} from './study-plan.js'
 import {workshop,workshopModes} from './workshop.js'
+import {guidedLabs} from './guided-labs.js'
 import {roles, levels, coding, goals, skills, lessons, projects, interview} from './catalog.js'
 
 export const STORAGE = 'datapath-academy'
 export const defaults = {role:'data-analyst', level:levels[0], coding:coding[3], goal:goals[1], overrides:{}, job:[], dailyMinutes:60, language:'en', modes:{}}
-export const newState = () => ({version:8, preferences:null, progress:{completed:[], bookmarks:[], projects:[], attempts:{}, interviews:{}, activity:[], drills:{}, daily:null, bestDailyScore:0, cases:{}, lessonChecks:{}, journey:{}, journeyWork:{}, labs:{}, workshop:{}, mixed:emptyMixed()}})
+export const newState = () => ({version:8, preferences:null, progress:{completed:[], bookmarks:[], projects:[], attempts:{}, interviews:{}, activity:[], drills:{}, daily:null, bestDailyScore:0, cases:{}, lessonChecks:{}, journey:{}, journeyWork:{}, labs:{}, workshop:{}, guided:{}, mixed:emptyMixed()}})
 const priorities = ['Required','Recommended','Optional','Not prioritized']
 const record = value => value && typeof value === 'object' && !Array.isArray(value)
 const known = (object, key) => typeof key === 'string' && Object.hasOwn(object,key)
@@ -74,10 +75,12 @@ export function restore(raw) {
       answer:typeof value.answer === 'string' ? value.answer.slice(0,1000) : '',
       note:typeof value.note === 'string' ? value.note.slice(0,1000) : ''}]]
   }))
+  const guided = Object.fromEntries(Object.entries(record(p.guided) ? p.guided : {}).filter(([kind]) => Object.hasOwn(guidedLabs,kind))
+    .map(([kind,passed]) => [kind,list(passed,id => guidedLabs[kind].activities.some(activity => activity.id === id))]))
   return {version:8,preferences:preferences(input.preferences),progress:{
     completed:list(p.completed ?? (input.version === 1 ? p.completedLessons : undefined), id => known(lessons,id)),
     bookmarks:list(p.bookmarks,id => known(lessons,id)), projects:list(p.projects,id => known(projects,id)),
-    attempts,interviews,activity:list(p.activity,date),drills,daily,bestDailyScore:Math.max(bestDailyScore,lastDailyScore),cases:restoreCases(p.cases),lessonChecks:restoreChecks(p.lessonChecks),journey,journeyWork,labs,workshop:workshopEvidence,mixed:restoreMixed(p.mixed)
+    attempts,interviews,activity:list(p.activity,date),drills,daily,bestDailyScore:Math.max(bestDailyScore,lastDailyScore),cases:restoreCases(p.cases),lessonChecks:restoreChecks(p.lessonChecks),journey,journeyWork,labs,workshop:workshopEvidence,guided,mixed:restoreMixed(p.mixed)
   }}
 }
 export function load(storage) {

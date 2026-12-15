@@ -5,6 +5,7 @@ import {aiPromptOptions,aiQueryDraft,aiQuerySolution,aiSourceCards,makePracticeP
 import {toolFoundations,labFoundation} from './tool-foundations.js'
 import {demoOrders,workshop,workshopModes} from './workshop.js'
 import {renderWorkshop} from './workshop-view.js'
+import {guidedLabs,pythonGuidedFiles,sqlGuidedTables} from './guided-labs.js'
 import {accessDays,studyMinutes,studySlots,studyPlan} from './study-plan.js'
 import {firstReport,practiceData,rowsToCsv} from './practice-data.js'
 import {showRecovery} from './recovery.js'
@@ -67,7 +68,7 @@ const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox
 const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const brand = `<div class="brand"><span class="brand-icon">${icon('logo',22)}</span><span>DataPath<small>ACADEMY</small></span></div>`
 const nav = {dashboard:['Home','home'], learning:['My Learning','book'], practice:['Practice','practice'], achievements:['Progress','trophy'], settings:['Settings','settings']}
-const navParent = {journey:'learning', workshop:'learning', plan:'learning', foundations:'learning', lesson:'learning', check:'learning', projects:'learning', labs:'practice', cases:'practice', interview:'practice', revision:'practice'}
+const navParent = {journey:'learning', workshop:'learning', guided:'learning', plan:'learning', foundations:'learning', lesson:'learning', check:'learning', projects:'learning', labs:'practice', cases:'practice', interview:'practice', revision:'practice'}
 const roleIcons = ['sign','screen','sign','screen','users','target','sign','screen','settings','screen','target']
 const roleExamples = {
   'data-analyst':'Compare store performance using spreadsheets, SQL and charts.',
@@ -294,6 +295,9 @@ function library(path, p, course) {
     </li>`).join('')}</ol></section>`
   return heading('My Learning') +
     `<section class="card lesson-content"><h2>50-day analyst journey</h2><p>${Object.keys(p.journey).length} of ${journeyDays.length} days complete</p>${link('View full journey','journey')}</section>
+    <section class="card lesson-content"><h2>Guided workshops</h2><p>Follow a worked example, run your solution and test it on changed data.</p>
+      <div class="actions">${link('Store sales workshop','workshop','secondary')}
+        ${Object.entries(guidedLabs).map(([key,track]) => link(track.title,'guided/'+key,'secondary')).join('')}</div></section>
     <section class="card lesson-content"><h2>Start here or refresh your skills</h2><p>See how the data moves through a formula, a query or a short script, then try it yourself.</p>
       <div class="actions">${Object.entries(toolFoundations).map(([key,track]) => link(track.title,'foundations/'+key,'secondary')).join('')}</div></section>
     <section class="card lesson-content"><h2>Gen AI Foundations</h2><p>Learn how to use AI to draft, test and explain analysis.</p>${link('Read the guide','foundations','secondary')}</section>
@@ -479,7 +483,46 @@ function toolFoundationPage(kind) {
           ? `<pre><code>${html(lesson.example)}</code></pre><details><summary>Refresh the explanation</summary>${foundationExample(lesson)}</details>`
           : foundationExample(lesson)}
         ${link('Try a lab that uses this skill','labs/'+kind+'/'+lesson.task,'secondary')}</details>`).join('')}
-    ${kind === 'excel' ? link('Start the guided spreadsheet workshop','workshop','secondary') : ''}</div>`
+    ${kind === 'excel' ? link('Start the guided spreadsheet workshop','workshop','secondary') : link(guidedLabs[kind].title,'guided/'+kind,'secondary')}</div>`
+}
+
+function guidedLabPage(tool,id,progress) {
+  if (!Object.hasOwn(guidedLabs,tool)) return unavailablePage()
+  const track = guidedLabs[tool]
+  const passed = progress.guided[tool] || []
+  const back = link('← '+track.title,'guided/'+tool,'back-link')
+  if (!id) {
+    const next = track.activities.find(item => !passed.includes(item.id)) || track.activities.at(-1)
+    return `<div class="reading">${link('← My Learning','learning','back-link')}${heading(track.title,track.intro)}
+      <section class="card lesson-content"><h2>${passed.length} of ${track.activities.length} activities checked</h2>
+        <p>Every activity has an explanation, starter code and a check on two datasets. You can jump to a topic or start with the first unfinished one.</p>
+        <div class="actions">${link('Continue workshop','guided/'+tool+'/'+next.id)}${link('Review '+handsOn[tool].title+' foundations','foundations/'+tool,'secondary')}</div></section>
+      <ol class="workshop-list">${track.activities.map(item => `<li>${link(html(item.title),'guided/'+tool+'/'+item.id,'text-link')}
+        <small>${item.minutes} min${passed.includes(item.id) ? ' · Passed both checks' : ''}</small></li>`).join('')}</ol></div>`
+  }
+  const index = track.activities.findIndex(item => item.id === id)
+  if (index < 0) return unavailablePage()
+  const item = track.activities[index]
+  const next = track.activities[index+1]
+  const source = readJourneyDraft('guided-'+tool+'-'+id) ?? item.starter
+  const dataset = tool === 'sql'
+    ? sqlGuidedTables.map(table => `<h3>${table.name}</h3>${sheetTable([table.columns,...table.rows])}`).join('')
+    : `<pre><code>${html(pythonGuidedFiles[0])}</code></pre>`
+  return `<div class="reading lab-reading">${back}${heading(item.title,'Activity '+(index+1)+' of '+track.activities.length+' · about '+item.minutes+' min')}
+    <section class="card lesson-content"><h2>Understand the logic</h2><p>${html(item.concept)}</p>${learningFlow(item.flow,item.title+' diagram')}</section>
+    <div class="lab-workspace"><aside class="card lab-brief" aria-label="Task instructions"><h2>Your task</h2><p>${html(item.task)}</p></aside>
+    <details class="card"><summary>Inspect the practice data</summary>${dataset}</details>
+    <form class="card exercise" id="guided-lab" data-tool="${tool}" data-activity="${id}">
+      <label for="guided-source">${handsOn[tool].title} editor</label>
+      <textarea id="guided-source" name="source" rows="10" maxlength="7000" required spellcheck="false" autocapitalize="off">${html(source)}</textarea>
+      <button type="submit" class="primary">Check both datasets</button>
+      <p id="lab-status" class="feedback" role="status">${passed.includes(id) ? 'A passing result is saved for this activity.' : ''}</p>
+      <pre id="lab-output" hidden></pre>
+      ${item.outputFile ? '<button type="button" id="guided-download" class="secondary" hidden>Download summary.csv</button>' : ''}
+    </form>
+    <details class="card"><summary>Show a hint</summary><p>${html(item.hint)}</p>
+      <details><summary>Show the worked solution</summary><pre><code>${html(item.solution)}</code></pre></details></details>
+    <div class="actions">${next ? link('Next activity','guided/'+tool+'/'+next.id,'secondary') : ''}${link('Save and exit','guided/'+tool,'secondary')}</div></div></div>`
 }
 
 function planPage(path,p,pref) {
@@ -583,14 +626,14 @@ function runWorkbench(form,kind,source,onResult,journey=false) {
   labStop?.()
   let worker
   try {
-    worker = new Worker(new URL('./lab-worker.js?v=guided-workshop',import.meta.url),{type:'module'})
+    worker = new Worker(new URL('./lab-worker.js?v=guided-joins-files',import.meta.url),{type:'module'})
   } catch {
     status.textContent = 'This browser could not start the lab. Your work is still in the editor.'
     return
   }
   button.disabled = true
   form.setAttribute('aria-busy','true')
-  status.textContent = kind === 'python' ? 'Starting Python and running your code…' : 'Running…'
+  status.textContent = kind === 'python' || form.dataset.tool === 'python' ? 'Starting Python and running your code…' : 'Running…'
   output.hidden = true
   const finish = (message,text) => {
     clearTimeout(timeout)
@@ -724,7 +767,8 @@ function practice(path,p,id) {
     `<section class="card lesson-content"><h2>Practice with real analyst tasks</h2>
     <p>New to a tool or coming back after a break? Review the basics first. Each guide leads into the ${Object.values(handsOn).reduce((total,lab) => total+lab.tasks.length,0)} hands-on tasks across sales, delivery operations and store inventory.</p>
     <div class="actions">${Object.entries(toolFoundations).map(([key,track]) => link(track.title,'foundations/'+key,'secondary')).join('')}
-      ${link('Browse all lab tasks','labs')}${link('Open your 50-day journey','journey','secondary')}</div></section>
+      ${link('Browse all lab tasks','labs')}${link('Open your 50-day journey','journey','secondary')}</div>
+    <div class="actions">${Object.entries(guidedLabs).map(([key,track]) => link(track.title,'guided/'+key,'secondary')).join('')}</div></section>
     <details class="card"><summary>Review library · optional quizzes and cases</summary>
     <p>${total[0]} correct across ${total[1]} recorded review attempts.</p>
     <div class="actions">${link('Hands-on Labs','labs','secondary')}${link('Case Lab','cases','secondary')}</div>` +
@@ -937,6 +981,7 @@ function renderPage(moveFocus) {
     const pages = {
       dashboard:() => dashboard(path,p), journey:() => journeyPage(p,id,id === '1' && subroute === 'replay'), learning:() => library(path,p,id), practice:() => practice(path,p,id), foundations:() => id ? toolFoundationPage(id) : foundationsPage(),
       plan:() => planPage(path,p,pref), workshop:() => renderWorkshop({id,pref,progress:p,html,link,heading,readDraft:readJourneyDraft,table:sheetTable}),
+      guided:() => guidedLabPage(id,subroute,p),
       lesson:() => Object.hasOwn(lessons,id) ? showLesson(id,path,p) : library(path,p),
       check:() => Object.hasOwn(lessons,id) ? showLessonCheck(id,p) : library(path,p),
       interview:() => interviewPage(path,p,id), projects:() => projectPage(path,p,id), cases:() => casesPage(p,id), labs:() => labPage(p,id,Number(subroute || 1)), revision:() => revisionPage(path,p), achievements:() => achievementPage(p),
@@ -983,7 +1028,7 @@ function readJourneyDraft(number) {
     return undefined
   }
 }
-const isEditorDraft = key => typeof key === 'string' && (key.startsWith('lab-') || key.startsWith('workshop-') || key === 'ai-query')
+const isEditorDraft = key => typeof key === 'string' && (key.startsWith('lab-') || key.startsWith('workshop-') || key.startsWith('guided-') || key === 'ai-query')
 const isFirstReportDraft = key => key === 1 || (typeof key === 'string' && key.startsWith('1-'))
 function writeJourneyDraft(number,notes) {
   journeyDrafts.set(number,notes)
@@ -1288,6 +1333,31 @@ function workshopAttempt(form,data) {
 
 function handleSubmit(form,data) {
   if (form.id === 'workshop-task') {workshopAttempt(form,data);return}
+  if (form.id === 'guided-lab') {
+    const {tool,activity:id} = form.dataset
+    const downloadButton = form.querySelector('#guided-download')
+    if (downloadButton) downloadButton.hidden = true
+    runWorkbench(form,'guided',JSON.stringify({tool,id,code:data.get('source')}),(result,_,finish) => {
+      const text = result.outputs.map((output,i) => (i === 0 ? 'Practice data' : 'Changed data')+
+        ' · '+(result.passed[i] ? 'Passed' : 'Check this result')+'\n'+(output || '(No printed output)')).join('\n\n')
+      const item = guidedLabs[tool].activities.find(activity => activity.id === id)
+      if (!result.passed.every(Boolean)) {
+        finish((result.passed[0] ? 'The original passed. Check the changed data. ' : 'The result differs from the brief. ')+item.hint,text)
+        return
+      }
+      if (downloadButton && result.file) {
+        downloadButton.onclick = () => download(result.file,result.outputs[0]+'\n','text/csv')
+        downloadButton.hidden = false
+      }
+      withLatestState(() => {
+        const passed = state.progress.guided[tool] ??= []
+        if (!passed.includes(id)) passed.push(id)
+        save(true)
+        finish('Both datasets passed. Progress saved in this browser.',text)
+      }).catch(() => finish('Both datasets passed. Progress could not be saved.',text))
+    })
+    return
+  }
   if (form.id === 'learning-mode') {
     const mode = data.get('mode')
     if (Object.hasOwn(workshopModes,mode)) state.preferences.modes[form.dataset.tool] = mode
@@ -1479,6 +1549,7 @@ root.addEventListener('input', event => {
   const input = event.target
   if (input.id === 'job-text') jobText = input.value
   if (input.id === 'lab-source') writeJourneyDraft('lab-'+input.form.dataset.kind+'-'+input.form.dataset.index,input.value)
+  if (input.id === 'guided-source') writeJourneyDraft('guided-'+input.form.dataset.tool+'-'+input.form.dataset.activity,input.value)
   if (input.id === 'ai-query-source') writeJourneyDraft('ai-query',input.value)
   if (input.dataset.referenceNote) writeJourneyDraft(input.dataset.referenceNote,input.value)
   if (input.id === 'reference-search') {
