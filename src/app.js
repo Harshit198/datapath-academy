@@ -94,11 +94,19 @@ const link = (label, route, css = 'primary') => `<a class="${css}" href="#${rout
 const empty = message => `<p class="empty">${message}</p>`
 const heading = (title, small = '') => `<header class="page-head"><h1>${title}</h1>${small ? `<p>${small}</p>` : ''}</header>`
 const feedbackButton = document.querySelector('#feedback-open')
+const workshopLinks = [
+  ['Day 1 Spreadsheet','workshop'],['SQL Joins','guided/sql'],
+  ['Python Files','guided/python'],['Study plan','plan']
+]
 
 function wizard() {
   const [field, title, description, options] = onboarding[step]
   return `<div class="onboard"><header class="onboard-head">${brand}<div class="onboard-actions"><span data-feedback-slot></span>${action('Skip setup','skip','quiet')}</div></header>
     <main id="main" class="onboard-main" tabindex="-1">
+      ${step === 0 ? `<section class="card lesson-content workshop-entry"><h2>Start a guided workshop</h2>
+        <p>Open an activity now, or set up your learning path below.</p>
+        <div class="actions">${workshopLinks.map(([label,destination]) => action(label,'open-workshop:'+destination,'secondary')).join('')}</div>
+      </section>` : ''}
       ${step === 0 ? `<section class="card lesson-content"><h2>Try your first store check</h2>
         <p>Which orders actually brought in money? Select the rows to calculate today’s collections.</p>
         <form id="onboard-demo"><fieldset><legend class="sr-only">Select paid orders</legend>
@@ -131,6 +139,9 @@ function dashboard(path, p) {
   }).filter(([, ,ids]) => ids.length)
   return `<div class="dashboard-head"><div>${heading('Welcome to DataPath')}${path.role === roles.unsure[0] ? '<p class="career">Exploring career options</p>' : `<p class="career">${icon('target',19)}<span>${html(path.role)}</span></p>`}</div>
     <div class="dashboard-actions"><div class="streak">${icon('flame',21)} <strong>${streak(p.activity)}</strong> day streak</div><div data-feedback-slot></div></div></div>
+    <section class="card lesson-content workshop-entry"><h2>Guided workshops</h2>
+      <div class="actions">${workshopLinks.map(([label,destination]) => link(label,destination,'secondary')).join('')}</div>
+    </section>
     <section class="overview-grid" aria-label="Learning overview">
       <article class="resume"><div class="resume-content">
         <div class="eyebrow">50-DAY ANALYST JOURNEY</div><h2>${next ? html(next.title) : 'Journey complete'}</h2>
@@ -1104,6 +1115,12 @@ root.addEventListener('click', event => {
 
 function handleClick(button) {
   const [type,id] = button.dataset.action.split(':')
+  if (type === 'open-workshop' && workshopLinks.some(([,destination]) => destination === id)) {
+    state.preferences ??= preferences(defaults)
+    save()
+    go(id)
+    return
+  }
   if (type === 'skip' || type === 'next' && step === onboarding.length - 1) {
     state.preferences ??= preferences(type === 'skip' ? defaults : draft)
     save()
