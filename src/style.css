@@ -363,3 +363,5 @@ form[aria-busy="true"] #lab-status::before {content:"";display:inline-block;widt
 .formula-map > span b {display:block}
 #onboard-demo fieldset,.workshop form fieldset {border:0;padding:0;margin:0 0 10px}
 #onboard-demo .option + .option {margin-top:6px}
+
+.workshop-entry .actions {margin-block:8px 0}
