@@ -66,7 +66,7 @@ const sql = [
     'A customer ID connects the two tables. A customer may place multiple orders, so one customer name can appear on several order rows.',
     ['Order 101 has customer ID 1','Match customer ID 1 in customers','Order 101 belongs to Asha'],
     'Return order ID and customer name for every order. Sort by order ID.',
-    'SELECT o.order_id, c.name\nFROM orders AS o\nJOIN customers AS c ON \nORDER BY o.order_id;',
+    'SELECT o.order_id, c.name\nFROM orders AS o\nJOIN customers AS c ON\nORDER BY o.order_id;',
     'Use o.customer_id = c.customer_id after ON. Order ID identifies a purchase, not a person.',
     'SELECT o.order_id, c.name FROM orders o JOIN customers c ON o.customer_id = c.customer_id ORDER BY o.order_id;',
     [[[101,'Asha'],[102,'Asha'],[103,'Bilal'],[104,'Bilal'],[105,'Chitra']],[[101,'Asha'],[102,'Asha'],[103,'Bilal'],[104,'Bilal'],[105,'Chitra'],[106,'Dev'],[107,'Bilal']]]),
