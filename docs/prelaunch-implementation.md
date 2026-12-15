@@ -85,3 +85,9 @@ The repository has no separate lint script. Production checkout and real-device 
 ## Navigation consolidation
 
 Setup now starts with the role question and no longer repeats the landing demo. Home focuses on the next journey day, progress and three shortcuts. My Learning groups foundations, refresher guides and workshops. Practice leads with labs and cases, with optional quizzes collapsed by default. Original practice routes and saved attempts remain accessible.
+
+## Guided journey release
+
+The learning transformation brief and the content-depth addendum inform this update. Days 2–50 now put the daily workplace brief and worked explanation first, with ten shared phase examples. Task instructions stay beside the work area on desktop and stay sticky while scrolling where the browser has room. Refresher links, downloads, starter code and optional variations sit behind disclosure controls. Day 1 retains its dedicated spreadsheet workshop and executable report.
+
+Phase examples complement existing day-specific walkthroughs. They do not establish a verified 50-hour workload, randomized transfer tasks or new browser execution support for Power Query, Power BI and other external-tool assignments. Those are still gaps in the full briefs.

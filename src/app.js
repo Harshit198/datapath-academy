@@ -1,5 +1,6 @@
 import {mixedQuestion, answerMixed} from './mixed-practice.js'
 import {journeyDays, journeyPhases, nextJourneyDay, submitJourneyWork} from './journey.js?v=hands-on-foundations'
+import {journeyGuides} from './journey-guides.js'
 import {journeyStarters,journeyWorkbook} from './journey-workbook.js'
 import {aiPromptOptions,aiQueryDraft,aiQuerySolution,aiSourceCards,makePracticePrompt} from './gen-ai-foundations.js'
 import {toolFoundations,labFoundation} from './tool-foundations.js'
@@ -243,22 +244,21 @@ function journeyPage(p,id,replay) {
       <p class="notice">Complete the previous days to unlock this assignment.</p>
       ${next ? link('Go to Day '+next.number,'journey/'+next.number) : ''}</div>`
   }
-  return `<div class="reading">${back}${heading(html(item.title),'Day '+item.number+' of '+journeyDays.length+' · 60 minutes')}
-    ${item.number === 1 ? firstReportGuide(item) : `<section class="card lesson-content"><h2>Learn the basics and follow an example <small>15 min</small></h2>
+  const guide = journeyGuides[item.phaseIndex]
+  return `<div class="reading">${back}${heading(html(item.title),'Day '+item.number+' of '+journeyDays.length)}
+    ${item.number === 1 ? firstReportGuide(item) : `<section class="card lesson-content journey-guide"><h2>Understand the job</h2>
       <p>${html(item.brief)}</p>
+      <h3>${html(guide.concept)}</h3>
+      <ol class="journey-example" aria-label="Worked example">${guide.example.map(step => `<li>${html(step)}</li>`).join('')}</ol>
       <p>${html(walkthrough)}</p>
-      ${journeyStarters[item.number] ? `<pre><code>${html(journeyStarters[item.number])}</code></pre>` : ''}
+      <details><summary>Refresh the skill or see a starter</summary>
+        <p>${html(guide.check)}</p>
+        ${journeyStarters[item.number] ? `<pre><code>${html(journeyStarters[item.number])}</code></pre>` : ''}
+        <div class="actions">${link('Refresh the foundation',guide.route,'secondary')}${link('Open supporting lesson or activity',item.resource,'text-link')}</div>
+      </details>
       <details class="journey-data"><summary>View practice data</summary>
         ${action('Download CSV','journey-csv:'+item.phaseIndex,'secondary')}<pre>${html(chapter.csv)}</pre>
       </details>
-      ${link('Open supporting lesson or activity',item.resource,'secondary')}
-    </section>
-    <section class="card lesson-content"><h2>Do the analyst task <small>25 min</small></h2>
-      <ol>${item.tasks.map(task => `<li>${html(task)}</li>`).join('')}</ol>
-    </section>
-    <section class="card lesson-content"><h2>Try it with a change <small>10 min</small></h2>
-      <p>${html(practiceTask)}</p>
-      <details><summary>Compare your result</summary><p>${html(practiceCheck)}</p></details>
     </section>`}
     ${saved && !replay ? `<section class="card lesson-content"><h2>Day ${item.number} complete</h2>
       ${item.number !== 1 || work?.source.startsWith('Paid sales:') ? `<p>${html(item.explanation)}</p>` : ''}
@@ -267,10 +267,13 @@ function journeyPage(p,id,replay) {
       ${item.number === 1 ? link('Try the sales report','journey/1/replay','secondary') : ''}
       ${item.number < journeyDays.length ? link('Go to Day '+(item.number+1),'journey/'+(item.number+1)) : link('Review the full journey','journey')}
     </section>` : `<form class="card lesson-content journey-check" id="journey-form" data-day="${item.number}" data-kind="${kind}" data-replay="${replay}">
-      <h2>${kind === 'salesReport' ? 'Make the report in the sheet' : 'Your workbench and handoff <small>10 min review</small>'}</h2>
-      ${kind ? `<aside class="card lab-brief" aria-label="Task instructions"><h3>Your task</h3><p>${html(kind === 'salesReport'
+      <h2>${kind === 'salesReport' ? 'Make the report in the sheet' : 'Build your result'}</h2>
+      <aside class="card lab-brief" aria-label="Task instructions"><h3>Your task</h3><p>${html(kind === 'salesReport'
         ? 'Build formulas for paid sales, paid orders and average paid order value. Use columns C and D.'
-        : item.tasks[0])}</p></aside>` : ''}
+        : item.tasks[0])}</p></aside>
+      ${item.number === 1 ? '' : `<details><summary>See all task steps</summary><ol>${item.tasks.map(task => `<li>${html(task)}</li>`).join('')}</ol></details>
+        <details><summary>Try a variation</summary><p>${html(practiceTask)}</p>
+          <details><summary>Compare your result</summary><p>${html(practiceCheck)}</p></details></details>`}
       ${journeyEditor(item,kind)}
       ${kind ? `<button class="secondary" type="submit" name="run" formnovalidate>${kind === 'salesReport' ? 'Build sales report' : 'Run code'}</button>
         <p id="lab-status" class="feedback" role="status"></p><pre id="lab-output" hidden></pre>` : ''}

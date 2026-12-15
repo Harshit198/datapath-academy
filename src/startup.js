@@ -2,8 +2,8 @@ import {showRecovery} from './recovery.js'
 
 const root = document.querySelector('#app')
 try {
-  await import('./app.js?v=streamlined-learning')
-  await import('./site-feedback.js?v=streamlined-learning').catch(() => {
+  await import('./app.js?v=guided-learning-path')
+  await import('./site-feedback.js?v=guided-learning-path').catch(() => {
     // Feedback is independent of the learning workspace.
   })
 } catch {
