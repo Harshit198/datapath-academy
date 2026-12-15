@@ -109,8 +109,6 @@ progress::-webkit-progress-value {background:#087e6b;border-radius:100px}
 progress::-moz-progress-bar {background:#087e6b;border-radius:100px}
 .section-heading {margin-bottom:12px}
 .module-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:13px}
-.dashboard-courses .module-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
-.dashboard-courses .module {grid-template-rows:auto auto 1fr auto}
 .module {display:grid;gap:12px;padding:19px;min-width:0}
 a.module:hover,.list-row:hover {border-color:#77ac9e;background:#f9fffc}
 .module-top {display:flex;align-items:center;justify-content:space-between;color:var(--muted)}
@@ -151,7 +149,6 @@ pre {max-width:100%;overflow:auto;padding:14px;background:#142437;color:#e7f1f9;
   .shell {grid-template-columns:190px minmax(0,1fr)}
   .sidebar {padding-inline:10px}
   .main {padding:25px}
-  .dashboard-courses .module-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:660px) {
   :root {scroll-padding-top:65px;scroll-padding-bottom:64px}
@@ -292,7 +289,6 @@ form[aria-busy="true"] #lab-status::before {content:"";display:inline-block;widt
   .dashboard-head {flex-wrap:wrap}
 }
 @media (max-width:480px) {
-  .dashboard-courses .module-grid {grid-template-columns:1fr}
   .onboard-head .brand {gap:7px;font-size:1rem}
   .onboard-head .brand-icon {width:35px;height:35px}
   .onboard-actions {gap:2px}
@@ -364,7 +360,6 @@ form[aria-busy="true"] #lab-status::before {content:"";display:inline-block;widt
 #onboard-demo fieldset,.workshop form fieldset {border:0;padding:0;margin:0 0 10px}
 #onboard-demo .option + .option {margin-top:6px}
 
-.workshop-entry .actions {margin-block:8px 0}
 
 .welcome-page {width:min(1100px,calc(100% - 32px));margin:clamp(24px,6vw,72px) auto;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(18px,5vw,58px);align-items:start}
 .welcome-copy {padding:clamp(7px,2vw,24px) 0}
@@ -379,3 +374,17 @@ form[aria-busy="true"] #lab-status::before {content:"";display:inline-block;widt
 .studio output {font-weight:700}
 #studio-review-search {display:block;width:min(100%,360px);margin-top:5px}
 @media (max-width:720px) {.welcome-page {grid-template-columns:1fr}}
+
+.journey-example {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 8px;
+  padding-inline-start: 0;
+  list-style: none;
+}
+.journey-example li {
+  border-inline-start: 3px solid var(--green);
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--bg);
+}
